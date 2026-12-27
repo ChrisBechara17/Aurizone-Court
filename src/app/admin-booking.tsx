@@ -14,7 +14,7 @@ import { COLORS } from '@/constants/colors';
 import { useAppStore } from '@/store/useAppStore';
 import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
 import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
-import { fmtDateLong, fmtTime, formatDuration, isPeakStart, parseISO, venueCalendarDate, venueDateKeyForInstant, venueTimeForInstant } from '@/utils/dateUtils';
+import { fmtDateLong, fmtTime, formatDuration, isPeakStart, parseISO, venueCalendarDate, venueDateKey, venueDateKeyForInstant, venueTimeForInstant } from '@/utils/dateUtils';
 
 /**
  * Admin booking detail. Shows the full booking, who made it (tap through to the
@@ -64,6 +64,13 @@ export default function AdminBookingScreen() {
   const peak = booking.bookingType === 'court' ? isPeakStart(start) : false;
   // eslint-disable-next-line react-hooks/purity -- intentional current-time read to show whether the booking has started; re-reads each render as intended
   const hasStarted = start.getTime() <= Date.now();
+
+  // The form starts on the booking's current time; saving that would only send
+  // the customer a pointless "rescheduled" notification.
+  const rescheduleUnchanged =
+    venueDateKey(rescheduleDate) === venueDateKeyForInstant(start) &&
+    rescheduleTime === venueTimeForInstant(start) &&
+    rescheduleDuration * 60 === booking.durationMinutes;
 
   const runCancel = async (reason: string) => {
     if (submitting) return;
@@ -224,9 +231,12 @@ export default function AdminBookingScreen() {
                     label="Reschedule Booking"
                     color={ADMIN}
                     icon={<ChevronRight size={16} color={ADMIN} />}
-                    disabled={submitting || booking.status !== 'confirmed'}
+                    disabled={submitting || booking.status !== 'confirmed' || rescheduleUnchanged}
                     onPress={onReschedule}
                   />
+                  {rescheduleUnchanged ? (
+                    <Text style={{ color: COLORS.textFaint, fontSize: 12 }}>Pick a different date, time or duration to reschedule.</Text>
+                  ) : null}
 
                   {hasStarted ? (
                     <>

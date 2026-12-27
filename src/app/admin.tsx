@@ -48,6 +48,8 @@ import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
 import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
 import { secureWritesEnabled } from '@/services/secureFunctionService';
 import { bookingDisplayState } from '@/utils/bookingLifecycle';
+import { parsePoints, parsePrice } from '@/utils/adminInput';
+import { confirmAction } from '@/utils/confirmAction';
 
 type AdminTab = 'overview' | 'schedule' | 'bookings' | 'pricing' | 'coaches' | 'rules' | 'users' | 'audit' | 'health';
 type AdminGroup = 'operations' | 'business' | 'people' | 'system';
@@ -316,23 +318,34 @@ export default function AdminScreen() {
 
   const onSavePricing = async () => {
     if (savingAction) return;
-    setSavingAction('pricing');
     setPriceErr(null);
     setPriceOk(null);
+    // Validate everything before saving anything: this is three separate writes.
+    const basketball = parsePrice(pBasket);
+    const basketballPeak = parsePrice(pBasketPeak);
+    const basketballHalf = parsePrice(pHalf);
+    const basketballHalfPeak = parsePrice(pHalfPeak);
+    const tennis = parsePrice(pTennis);
+    const tennisPeak = parsePrice(pTennisPeak);
+    const ballMachineRate = parsePrice(pMachine, { allowZero: true });
+    const pointsPerBooking = parsePoints(pLoyaltyBooking);
+    if (
+      basketball === null || basketballPeak === null || basketballHalf === null ||
+      basketballHalfPeak === null || tennis === null || tennisPeak === null
+    ) {
+      return setPriceErr('Every court price must be a number above 0, like 30 or 27.50.');
+    }
+    if (ballMachineRate === null) return setPriceErr('Enter a ball machine price, or 0 to make it free.');
+    if (pointsPerBooking === null) return setPriceErr('Points per booking must be a whole number, or 0 for none.');
+    setSavingAction('pricing');
     try {
     const res = await updatePricing({
-      basketball: Number(pBasket) || 0,
-      basketballPeak: Number(pBasketPeak) || 0,
-      basketballHalf: Number(pHalf) || 0,
-      basketballHalfPeak: Number(pHalfPeak) || 0,
-      tennis: Number(pTennis) || 0,
-      tennisPeak: Number(pTennisPeak) || 0,
-      ballMachineRate: Number(pMachine) || 0,
+      basketball, basketballPeak, basketballHalf, basketballHalfPeak, tennis, tennisPeak, ballMachineRate,
     });
     if (!res.ok) return setPriceErr(res.error ?? 'Could not update pricing.');
     const loyaltyRes = await updateLoyaltySettings({
       ...loyaltySettings,
-      pointsPerBooking: Number(pLoyaltyBooking) || 0,
+      pointsPerBooking,
     });
     if (!loyaltyRes.ok) return setPriceErr(loyaltyRes.error ?? 'Could not update loyalty settings.');
     const perksRes = await updateTierPerks({
@@ -392,14 +405,16 @@ export default function AdminScreen() {
 
   const onSaveCoach = async () => {
     if (savingAction) return;
-    setSavingAction('coach');
     setCoachError(null);
     setCoachOk(null);
+    const pricePerHour = parsePrice(cPrice);
+    if (pricePerHour === null) return setCoachError('Enter an hourly rate above 0, like 30 or 27.50.');
+    setSavingAction('coach');
     const payload = {
       name: cName,
       supportedSports: cSports,
       bio: cBio,
-      pricePerHour: Number(cPrice) || 0,
+      pricePerHour,
       phone: cPhone,
     };
     try { const res = editingId ? await updateCoach(editingId, payload) : await addCoach(payload);
@@ -603,14 +618,29 @@ export default function AdminScreen() {
     }
   };
 
-  const onBlock = async () => {
-    if (blocking) return; // guard against a double-tap creating two identical blocks
+  const onBlock = () => {
+    if (blocking) return;
     setError(null);
     setOkMsg(null);
-    if (!tryCombineDateAndTime(date, time)) {
+    const start = tryCombineDateAndTime(date, time);
+    if (!start) {
       setError('That local start time does not exist. Choose another time.');
       return;
     }
+    // Tapping a taken slot leaves the previous time selected, so spell out what
+    // is about to be blocked.
+    const end = calculateEndTime(start, blockDuration);
+    const endDay = fmtDate(end) === fmtDate(start) ? '' : `${fmtDate(end)}, `;
+    confirmAction(
+      'Block this time?',
+      `${fmtDate(start)}, ${fmtTime(start)} – ${endDay}${fmtTime(end)}. Players won't be able to book it.`,
+      'Block Time',
+      () => void runBlock(),
+    );
+  };
+
+  const runBlock = async () => {
+    if (blocking) return; // guard against a double-tap creating two identical blocks
     setBlocking(true);
     const res = await addCourtBlock({ date, startTime: time, durationHours: blockDuration, reason }).finally(() => setBlocking(false));
     if (!res.ok) {
@@ -971,7 +1001,7 @@ export default function AdminScreen() {
                 value={pMachine}
                 onChangeText={setPMachine}
                 placeholder="15"
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 placeholderTextColor={COLORS.textFaint}
                 style={inputStyle}
               />
@@ -1408,7 +1438,7 @@ export default function AdminScreen() {
                 value={cPrice}
                 onChangeText={setCPrice}
                 placeholder="30"
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 placeholderTextColor={COLORS.textFaint}
                 style={inputStyle}
               />
@@ -2048,7 +2078,7 @@ function PriceRow({
             value={off}
             onChangeText={setOff}
             placeholder={offPh}
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             placeholderTextColor={COLORS.textFaint}
             style={inputStyle}
           />
@@ -2059,7 +2089,7 @@ function PriceRow({
             value={peak}
             onChangeText={setPeak}
             placeholder={peakPh}
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             placeholderTextColor={COLORS.textFaint}
             style={inputStyle}
           />

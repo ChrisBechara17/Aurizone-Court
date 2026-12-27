@@ -148,7 +148,7 @@ export default function BookScreen() {
   const end = start ? calculateEndTime(start, duration) : null;
   const machineCost = machineActive ? pricing.ballMachineRate * duration : 0;
   // Free reward covers the court; the ball-machine add-on is still charged.
-  const total = isFree ? machineCost : price * duration + machineCost;
+  const total = Math.round((isFree ? machineCost : price * duration + machineCost) * 100) / 100;
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -270,7 +270,7 @@ export default function BookScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Half court 🏀</Text>
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                    Share the court — another group can book the other half · ${pricing.basketballHalf}/hr
+                    Share the court — another group can book the other half · ${courtRate(pricing, 'basketball', true, peak)}/hr
                   </Text>
                 </View>
               </View>

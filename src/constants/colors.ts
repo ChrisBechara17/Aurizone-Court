@@ -4,9 +4,9 @@ import { SportType } from '@/models';
 // Theming — CourtHub ships a dark (default) and a light palette.
 //
 // Every screen reads colors *inline at render time* from the live `COLORS`
-// object (and `APP_GRADIENT` array). `applyThemePalette()` swaps the active
-// theme by mutating those same object/array references in place, so once the
-// mounted screens re-render they pick up the new values. See `useAppStore`'s
+// object and `APP_GRADIENT`. `applyThemePalette()` swaps the active theme by
+// mutating COLORS in place and replacing APP_GRADIENT, so once the mounted
+// screens re-render they pick up the new values. See `useAppStore`'s
 // `theme`/`setTheme` (which calls this) and `useThemeName()` for the re-render
 // subscription used by the mounted screens/layouts.
 // ---------------------------------------------------------------------------
@@ -128,16 +128,15 @@ export const PALETTES: Record<ThemeName, Palette> = { dark: DARK, light: LIGHT }
 // place so existing `COLORS.x` reads keep working without re-importing.
 export const COLORS: Palette = { ...DARK };
 
-// Same array reference throughout the app; mutated in place on theme change.
-export const APP_GRADIENT: [string, string, string] = [...DARK.gradient];
+// Replaced, not mutated, on theme change: LinearGradient skips repainting when it
+// is handed the same array, which left dark text on the old dark background.
+export let APP_GRADIENT: [string, string, string] = [...DARK.gradient];
 
-/** Swap the active theme by mutating the live COLORS / APP_GRADIENT in place. */
+/** Swap the active theme: mutate the live COLORS, replace APP_GRADIENT. */
 export function applyThemePalette(name: ThemeName): void {
   const p = PALETTES[name];
   Object.assign(COLORS, p);
-  APP_GRADIENT[0] = p.gradient[0];
-  APP_GRADIENT[1] = p.gradient[1];
-  APP_GRADIENT[2] = p.gradient[2];
+  APP_GRADIENT = [...p.gradient];
 }
 
 // Per-sport accent helpers (read the live palette).

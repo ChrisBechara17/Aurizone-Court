@@ -35,6 +35,7 @@ import {
 } from '@/services/notificationService';
 import { calculateEndTime, combineDateAndTime, DEFAULT_OPERATING_HOURS, fitsOperatingHoursAt, fmtDateLong, fmtTime, generateWeeklyOccurrences, isPeakStart } from '@/utils/dateUtils';
 import { hasCoachConflict, hasCourtConflict, intervalsOverlap } from '@/utils/conflictUtils';
+import { isPhoneNumber } from '@/utils/adminInput';
 import { CANCEL_CUTOFF_HOURS, canUserCancel } from '@/utils/accountStanding';
 import { courtRate, DEFAULT_PRICING, MAX_DURATION_HOURS } from '@/constants/prices';
 import { SUPPORT_PHONE } from '@/constants/admin';
@@ -181,10 +182,11 @@ export const useAppStore = create<AppState>((set, get) => {
     return out;
   };
 
-  const validateCoach = (input: { name: string; supportedSports: SportType[]; phone: string }): string | null => {
+  const validateCoach = (input: { name: string; supportedSports: SportType[]; pricePerHour: number; phone: string }): string | null => {
     if (!input.name.trim()) return 'Coach name is required.';
     if (input.supportedSports.length === 0) return 'Pick at least one sport.';
-    if (!input.phone.trim()) return 'A contact phone number is required.';
+    if (!isPhoneNumber(input.phone)) return 'Enter a valid contact phone number.';
+    if (!(input.pricePerHour > 0)) return 'Enter an hourly rate above 0.';
     return null;
   };
 
@@ -836,6 +838,9 @@ export const useAppStore = create<AppState>((set, get) => {
       if (start.getTime() <= Date.now() && start.getTime() !== originalStart) {
         return { ok: false, error: 'Pick a future time.' };
       }
+      if (start.getTime() === originalStart && end.getTime() === new Date(target.endTime).getTime()) {
+        return { ok: false, error: 'The booking is already at that time.' };
+      }
       const startTime = start.toISOString();
       const endTime = end.toISOString();
       const existing = get().bookings.filter((b) => b.id !== id);
@@ -1017,16 +1022,12 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updatePricing: async (input) => {
-      const n = (v: number) => Math.max(0, Math.round(v)) || 0;
-      const clean: Pricing = {
-        basketball: n(input.basketball),
-        basketballPeak: n(input.basketballPeak),
-        basketballHalf: n(input.basketballHalf),
-        basketballHalfPeak: n(input.basketballHalfPeak),
-        tennis: n(input.tennis),
-        tennisPeak: n(input.tennisPeak),
-        ballMachineRate: n(input.ballMachineRate),
-      };
+      // Refuse rather than coerce: clamping a bad value to 0 makes the court free.
+      const { ballMachineRate, ...courtPrices } = input;
+      if (!Object.values(courtPrices).every((v) => v > 0) || !(ballMachineRate >= 0)) {
+        return { ok: false, error: 'Every court price must be above 0.' };
+      }
+      const clean: Pricing = { ...input };
       try {
         await supabaseService.updatePricing(clean);
       } catch (e: any) {
@@ -1089,7 +1090,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     setSupportPhone: async (value) => {
       const clean = value.trim();
-      if (!clean) return { ok: false, error: 'Enter a phone number.' };
+      if (!isPhoneNumber(clean)) return { ok: false, error: 'Enter a valid phone number, like +961 71 000 000.' };
       try {
         await supabaseService.setSupportPhone(clean);
       } catch (e: any) {
@@ -1162,7 +1163,7 @@ export const useAppStore = create<AppState>((set, get) => {
           name: input.name.trim(),
           supportedSports: input.supportedSports,
           bio: input.bio.trim() || 'Private coaching',
-          pricePerHour: Math.max(0, Math.round(input.pricePerHour)) || 0,
+          pricePerHour: input.pricePerHour,
           phone: input.phone.trim(),
         });
         dataRevision += 1;
@@ -1182,7 +1183,7 @@ export const useAppStore = create<AppState>((set, get) => {
           name: input.name.trim(),
           supportedSports: input.supportedSports,
           bio: input.bio.trim() || 'Private coaching',
-          pricePerHour: Math.max(0, Math.round(input.pricePerHour)) || 0,
+          pricePerHour: input.pricePerHour,
           phone: input.phone.trim(),
         });
         dataRevision += 1;
@@ -1194,7 +1195,7 @@ export const useAppStore = create<AppState>((set, get) => {
                   name: input.name.trim(),
                   supportedSports: input.supportedSports,
                   bio: input.bio.trim() || 'Private coaching',
-                  pricePerHour: Math.max(0, Math.round(input.pricePerHour)) || 0,
+                  pricePerHour: input.pricePerHour,
                   phone: input.phone.trim(),
                 }
               : c,

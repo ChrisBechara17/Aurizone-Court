@@ -2,21 +2,25 @@ import { z } from 'npm:zod@4';
 import { limit, parse, rpcError, run, uuid } from '../_shared/security.ts';
 
 const sport = z.enum(['basketball', 'tennis']);
+// Zero would make the court free, so only the optional ball machine may be 0.
+const rate = z.number().positive().max(99999.99);
+const phoneNumber = z.string().trim().max(50).regex(/^\+?[\d\s().-]+$/, 'Use a phone number.')
+  .refine((v) => { const n = v.replace(/\D/g, '').length; return n >= 7 && n <= 15; }, 'Use a phone number.');
 const openingTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm.');
 const closingTime = z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Use HH:mm or 24:00.');
 const timeMinutes = (value: string) => value === '24:00'
   ? 1440
   : Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 const body = z.discriminatedUnion('action', [
-  z.object({ requestId: uuid, action: z.literal('coach_create'), name: z.string().trim().min(1).max(100), supportedSports: z.array(sport).min(1), bio: z.string().max(1000), pricePerHour: z.number().nonnegative(), phone: z.string().trim().min(1).max(50) }).strict(),
-  z.object({ requestId: uuid, action: z.literal('coach_update'), id: uuid, name: z.string().trim().min(1).max(100), supportedSports: z.array(sport).min(1), bio: z.string().max(1000), pricePerHour: z.number().nonnegative(), phone: z.string().trim().min(1).max(50) }).strict(),
+  z.object({ requestId: uuid, action: z.literal('coach_create'), name: z.string().trim().min(1).max(100), supportedSports: z.array(sport).min(1), bio: z.string().max(1000), pricePerHour: rate, phone: phoneNumber }).strict(),
+  z.object({ requestId: uuid, action: z.literal('coach_update'), id: uuid, name: z.string().trim().min(1).max(100), supportedSports: z.array(sport).min(1), bio: z.string().max(1000), pricePerHour: rate, phone: phoneNumber }).strict(),
   z.object({ requestId: uuid, action: z.literal('coach_remove'), id: uuid }).strict(),
-  z.object({ requestId: uuid, action: z.literal('support_phone'), value: z.string().trim().min(1).max(50) }).strict(),
+  z.object({ requestId: uuid, action: z.literal('support_phone'), value: phoneNumber }).strict(),
   z.object({ requestId: uuid, action: z.literal('rule_create'), title: z.string().trim().min(1).max(150), content: z.string().trim().min(1).max(2000), sortOrder: z.number().int().nonnegative() }).strict(),
   z.object({ requestId: uuid, action: z.literal('rule_update'), id: uuid, title: z.string().trim().min(1).max(150).optional(), content: z.string().trim().min(1).max(2000).optional(), sortOrder: z.number().int().nonnegative().optional() }).strict(),
   z.object({ requestId: uuid, action: z.literal('rule_remove'), id: uuid }).strict(),
   z.object({ requestId: uuid, action: z.literal('operating_hours'), rows: z.array(z.object({ dayOfWeek: z.number().int().min(0).max(6), openTime: openingTime, closeTime: closingTime, isClosed: z.boolean() }).strict()).length(7) }).strict(),
-  z.object({ requestId: uuid, action: z.literal('pricing'), basketball: z.number().nonnegative(), basketballPeak: z.number().nonnegative(), basketballHalf: z.number().nonnegative(), basketballHalfPeak: z.number().nonnegative(), tennis: z.number().nonnegative(), tennisPeak: z.number().nonnegative(), ballMachineRate: z.number().nonnegative() }).strict(),
+  z.object({ requestId: uuid, action: z.literal('pricing'), basketball: rate, basketballPeak: rate, basketballHalf: rate, basketballHalfPeak: rate, tennis: rate, tennisPeak: rate, ballMachineRate: z.number().nonnegative() }).strict(),
   z.object({ requestId: uuid, action: z.literal('config_values'), values: z.record(z.string().min(1).max(100), z.union([z.string().max(3000), z.number().nonnegative()])) }).strict(),
 ]).refine((v) => v.action !== 'rule_update' || v.title !== undefined || v.content !== undefined || v.sortOrder !== undefined, 'No rule changes supplied.');
 
