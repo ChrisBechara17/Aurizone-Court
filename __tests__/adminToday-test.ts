@@ -1,10 +1,10 @@
-// The icon package ships untransformed ES modules; navigation only needs the keys.
-jest.mock('lucide-react-native', () => ({}));
-
 import { ADMIN_ROOTS, rootOf, titleOf } from '@/components/admin/adminViews';
 import { Booking, CourtBlock } from '@/models';
 import { summarizeToday, todayStatus } from '@/utils/adminToday';
 import { venueCalendarDate, venueWallTimeToInstant } from '@/utils/dateUtils';
+
+// The icon package ships untransformed ES modules; navigation only needs the keys.
+jest.mock('lucide-react-native', () => ({}));
 
 const DAY = '2026-12-27';
 const today = venueCalendarDate(DAY);

@@ -79,10 +79,6 @@ export function TimeSlotPicker({ value, onChange, accent = COLORS.neon, unavaila
                   backgroundColor: active ? `${accent}2e` : 'transparent',
                   borderWidth: 1.5,
                   borderColor: active ? accent : 'transparent',
-                  shadowColor: active ? accent : 'transparent',
-                  shadowOpacity: active ? 0.45 : 0,
-                  shadowRadius: 10,
-                  shadowOffset: { width: 0, height: 4 },
                 }}
               >
                 <Icon size={18} color={active ? accent : COLORS.textMuted} />

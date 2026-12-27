@@ -47,7 +47,7 @@ export function AdminTabBar<K extends string>({ tabs, active, onChange }: Props<
     >
       {tabs.map((t) => {
         const focused = t.key === active;
-        const color = focused ? ADMIN : COLORS.textFaint;
+        const color = focused ? ADMIN : COLORS.textMuted;
         return (
           <Pressable
             key={t.key}

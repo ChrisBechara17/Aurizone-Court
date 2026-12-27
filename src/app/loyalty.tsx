@@ -6,6 +6,7 @@ import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { COLORS } from '@/constants/colors';
+import { bookHref } from '@/utils/freeSlots';
 import { useAppStore } from '@/store/useAppStore';
 import { computeLoyalty, computeLoyaltyFromTransactions, GOOD_BOOKINGS_PER_FREE, TIERS } from '@/utils/loyalty';
 
@@ -113,7 +114,7 @@ export default function LoyaltyScreen() {
 
             {loyalty.availableFree > 0 ? (
               <Pressable
-                onPress={() => router.push('/(tabs)/book')}
+                onPress={() => router.dismissTo(bookHref())}
                 style={({ pressed }) => ({
                   marginTop: 14,
                   flexDirection: 'row',
@@ -245,9 +246,6 @@ export default function LoyaltyScreen() {
           })}
         </Animated.View>
 
-        <Text style={{ color: COLORS.textFaint, fontSize: 12, textAlign: 'center' }}>
-          Reward redemption is coming with memberships.
-        </Text>
       </ScrollView>
     </ScreenContainer>
   );

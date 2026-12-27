@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { BackHandler, ColorValue, Platform, Pressable, Text, View } from 'react-native';
 import { Tabs, useFocusEffect, usePathname, useRouter } from 'expo-router';
-import { CalendarDays, Home, LucideIcon, Trophy, User, Megaphone } from 'lucide-react-native';
+import { CalendarPlus, GraduationCap, Home, LucideIcon, Ticket, User } from 'lucide-react-native';
 import { COLORS } from '@/constants/colors';
 import { useThemeName } from '@/store/useAppStore';
 import { useBottomNavigationMetrics } from '@/hooks/useBottomNavigationMetrics';
@@ -35,7 +35,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.neon,
-        tabBarInactiveTintColor: COLORS.textFaint,
+        tabBarInactiveTintColor: COLORS.textMuted,
         // Kill the default filled highlight/ripple behind the focused tab — the
         // active state is conveyed by the accent pill + tint instead.
         tabBarActiveBackgroundColor: 'transparent',
@@ -78,15 +78,15 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="book"
-        options={{ title: 'Book', tabBarLabel: ({ color }) => <TabLabel label="Book" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={CalendarDays} focused={focused} color={color} /> }}
+        options={{ title: 'Book', tabBarLabel: ({ color }) => <TabLabel label="Book" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={CalendarPlus} focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="coaches"
-        options={{ title: 'Coaches', tabBarLabel: ({ color }) => <TabLabel label="Coaches" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={Megaphone} focused={focused} color={color} /> }}
+        options={{ title: 'Coaches', tabBarLabel: ({ color }) => <TabLabel label="Coaches" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={GraduationCap} focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="bookings"
-        options={{ title: 'My Bookings', tabBarLabel: ({ color }) => <TabLabel label="My Bookings" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={Trophy} focused={focused} color={color} /> }}
+        options={{ title: 'My Bookings', tabBarLabel: ({ color }) => <TabLabel label="My Bookings" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={Ticket} focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="profile"

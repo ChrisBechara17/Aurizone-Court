@@ -81,7 +81,7 @@ const DARK: Palette = {
   warning: '#ffce4f',
 
   navBg: '#05060f',
-  tabBar: 'rgba(8,10,22,0.92)',
+  tabBar: '#080a16',
   statusBar: 'light',
   gradient: ['#05060f', '#0a0c1b', '#10132a'],
 };
@@ -117,7 +117,7 @@ const LIGHT: Palette = {
   warning: '#d99a00',
 
   navBg: '#eef1fb',
-  tabBar: 'rgba(255,255,255,0.94)',
+  tabBar: '#ffffff',
   statusBar: 'dark',
   gradient: ['#ffffff', '#f5f7fd', '#eef1fb'],
 };

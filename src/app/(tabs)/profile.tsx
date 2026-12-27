@@ -99,7 +99,7 @@ export default function ProfileScreen() {
         <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900' }}>Profile</Text>
 
         <Animated.View entering={FadeInDown.duration(400)}>
-          <GlassCard accent={COLORS.neon}>
+          <GlassCard>
             <View style={{ gap: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                 <LinearGradient
@@ -266,12 +266,6 @@ export default function ProfileScreen() {
             icon={<BookOpen size={20} color={COLORS.tennis} />}
             label="Court Rules"
             onPress={() => router.push('/rules')}
-          />
-          <Row
-            icon={<Sparkles size={20} color={COLORS.coach} />}
-            label="Memberships & Packages"
-            sub="Coming soon"
-            onPress={() => router.push('/memberships')}
           />
         </View>
 

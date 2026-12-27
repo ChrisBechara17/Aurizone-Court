@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CalendarCheck } from 'lucide-react-native';
@@ -10,6 +10,7 @@ import { DateSelector } from '@/components/DateSelector';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { COLORS } from '@/constants/colors';
 import { operatingHoursForDate, sameVenueDate, timeToMinutes, venueCalendarDateFromParam, tryVenueOperatingWindow } from '@/utils/dateUtils';
+import { bookHref, freeGaps, FreeGap } from '@/utils/freeSlots';
 import { useAppStore } from '@/store/useAppStore';
 import { parseISO } from 'date-fns';
 
@@ -24,6 +25,9 @@ export default function AvailabilityScreen() {
   const [date, setDate] = useState<Date>(() => venueCalendarDateFromParam(params.date));
 
   const dayHours = operatingHoursForDate(operatingHours, date);
+  const gaps = useMemo(() => freeGaps(date, { occupancy, courtBlocks, operatingHours }), [date, occupancy, courtBlocks, operatingHours]);
+  const onPickGap = (gap: FreeGap) =>
+    router.dismissTo(bookHref({ date, time: gap.time, durationHours: gap.durationHours }));
   const dayWindow = tryVenueOperatingWindow(date, dayHours);
   const dayOccupants = occupancy.filter((b) => sameVenueDate(b.startTime, date));
   const dayBlocks = dayWindow
@@ -67,7 +71,7 @@ export default function AvailabilityScreen() {
           </Pressable>
           <View>
             <Text style={{ color: COLORS.text, fontSize: 24, fontWeight: '900' }}>Court Schedule</Text>
-            <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>Main Court · shared by both sports</Text>
+            <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>Tap a free time to book it</Text>
           </View>
         </View>
 
@@ -101,12 +105,12 @@ export default function AvailabilityScreen() {
             ) : dayOccupants.length === 0 && dayBlocks.length === 0 ? (
               <View style={{ paddingVertical: 4 }}>
                 <Text style={{ color: COLORS.success, fontWeight: '800', fontSize: 15, marginBottom: 12 }}>
-                  Court is wide open ✨
+                  Free all day
                 </Text>
-                <CourtTimeline date={date} bookings={occupancy} courtBlocks={courtBlocks} coaches={coaches} openTime={dayHours.openTime} closeTime={dayHours.closeTime} />
+                <CourtTimeline date={date} bookings={occupancy} courtBlocks={courtBlocks} coaches={coaches} openTime={dayHours.openTime} closeTime={dayHours.closeTime} gaps={gaps} onPickGap={onPickGap} />
               </View>
             ) : (
-              <CourtTimeline date={date} bookings={occupancy} courtBlocks={courtBlocks} coaches={coaches} openTime={dayHours.openTime} closeTime={dayHours.closeTime} />
+              <CourtTimeline date={date} bookings={occupancy} courtBlocks={courtBlocks} coaches={coaches} openTime={dayHours.openTime} closeTime={dayHours.closeTime} gaps={gaps} onPickGap={onPickGap} />
             )}
           </GlassCard>
         </Animated.View>
@@ -125,12 +129,12 @@ export default function AvailabilityScreen() {
         >
           <CalendarCheck size={18} color={COLORS.neon} />
           <Text style={{ color: COLORS.text, flex: 1, fontSize: 13, lineHeight: 19 }}>
-            Full-width blocks take the whole court (both sports). A half-width ½ block is a
-            half-court basketball booking — the other side stays open for another group.
+            Tennis and basketball share the court. A half-width ½ booking is half-court basketball,
+            and the other half can still be booked.
           </Text>
         </View>
 
-        <PrimaryGradientButton label="Book a Slot" onPress={() => router.push('/(tabs)/book')} />
+        <PrimaryGradientButton label="Book a Slot" onPress={() => router.dismissTo(bookHref({ date }))} />
       </ScrollView>
     </ScreenContainer>
   );
