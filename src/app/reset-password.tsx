@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useNavigation, useRouter } from 'expo-router';
 import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -20,7 +20,11 @@ import { useAppStore } from '@/store/useAppStore';
  */
 export default function ResetPassword() {
   const router = useRouter();
+  const navigation = useNavigation();
   const inputRow = inputRowFor();
+  // Set once this screen deliberately navigates away, so the leave guard below
+  // lets that navigation through instead of treating it as an abandoned flow.
+  const leaving = useRef(false);
 
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -82,12 +86,32 @@ export default function ResetPassword() {
   // and silently signs the account in on the next cold start (hydrate() finds it),
   // even though the password was never changed.
   const handleBackToSignIn = useCallback(async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     try {
       await authService.signOut();
     } finally {
       router.replace('/auth');
     }
   }, [router]);
+
+  // The system Back button and the iOS back swipe must abandon the flow the
+  // same way the “Back to Sign in” link does, or the recovery session survives.
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
+      if (leaving.current) return;
+      event.preventDefault();
+      void handleBackToSignIn();
+    });
+    const backPress = BackHandler.addEventListener('hardwareBackPress', () => {
+      void handleBackToSignIn();
+      return true;
+    });
+    return () => {
+      unsubscribe();
+      backPress.remove();
+    };
+  }, [navigation, handleBackToSignIn]);
 
   const verifyMfa = async () => {
     if (!mfaFactorId || mfaCode.length !== 6 || mfaVerifying) return;
@@ -119,11 +143,13 @@ export default function ResetPassword() {
     useAppStore.setState({ user });
     await useAppStore.getState().registerPushToken();
     await useAppStore.getState().refresh();
+    leaving.current = true;
     router.replace('/(tabs)/home');
     } catch {
       if (passwordChanged) {
         await authService.signOut().catch(() => undefined);
         Alert.alert('Password updated', 'Your password was changed. Please sign in again.');
+        leaving.current = true;
         router.replace('/auth');
       } else setError('Could not update password. Please try again.');
     } finally { setSaving(false); }

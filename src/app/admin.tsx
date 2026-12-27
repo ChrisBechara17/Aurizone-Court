@@ -86,6 +86,7 @@ const REQUIRED_MIGRATIONS = [
   { key: 'post-lockdown-integrity.sql', label: 'Transactional integrity' },
   { key: 'venue-location.sql', label: 'Venue location' },
   { key: 'remediation-2026-07.sql', label: 'July 2026 remediation' },
+  { key: 'booking-limits.sql', label: 'Player booking limits' },
 ];
 
 const WEEKDAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

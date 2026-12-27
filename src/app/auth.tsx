@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
+  BackHandler,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -11,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -53,6 +54,19 @@ export default function Auth() {
       hidden.remove();
     };
   }, []);
+
+  // Sign up is a mode of this screen, not its own route, so Android Back would
+  // close the app. Treat Back as “return to Sign in” while signing up. Only
+  // while focused: verify-otp is pushed on top and must keep its own Back.
+  useFocusEffect(useCallback(() => {
+    if (mode !== 'signup') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setMode('login');
+      setError(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [mode]));
 
   const revealPasswordFields = () => {
     if (Platform.OS !== 'android') return;

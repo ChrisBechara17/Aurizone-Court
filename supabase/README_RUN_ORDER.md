@@ -114,7 +114,7 @@ Before risky SQL changes, use `BACKUP_RECOVERY.md` to export and verify a backup
       for `service_role` mutations. Backfills the missed rows. Must run after
       `operations-upgrades.sql` and `post-lockdown-integrity.sql`.
 
-24. `peak-pricing.sql` (MUST be last)
+24. `peak-pricing.sql` (MUST be the last pricing file)
     - Adds peak-price support for bookings starting from 4 PM Asia/Beirut.
     - Redefines `compute_booking_price()` as the single authoritative version,
       folding in peak selection, the half-court rate, span-based hours, and the
@@ -122,6 +122,13 @@ Before risky SQL changes, use `BACKUP_RECOVERY.md` to export and verify a backup
       `half-court.sql`, which both define an earlier (non-peak) copy of that
       function — running it any earlier lets one of those copies win and silently
       disables peak pricing.
+
+25. `booking-limits.sql`
+    - Caps how many upcoming court bookings a player can hold (default 6) and how
+      far ahead they can book (default 30 days). Admin-owned bookings are exempt.
+    - Change the limits in `app_settings` (`max_active_bookings_per_player`,
+      `booking_horizon_days`). It does not touch pricing, so it can run after
+      `peak-pricing.sql`; for existing projects just run it once.
 
 ## After Existing Project Updates
 

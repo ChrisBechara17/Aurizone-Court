@@ -135,7 +135,7 @@ create trigger trg_restrict_user_booking_updates
 -- ---- 3) bookings: enforce anti-abuse policy on INSERT ---------------------
 -- Mirrors src/utils/accountStanding.ts server-side (keep the numbers in sync):
 --   • MAX_STRIKES = 3      → 3+ no-shows disables the account.
---   • MAX_ACTIVE_RESERVATIONS = 1 → one upcoming confirmed booking at a time.
+--   (The upcoming-booking cap and booking horizon live in booking-limits.sql.)
 -- Admins (and service_role / SQL editor) bypass these limits, matching the
 -- admin console which force-cancels and blocks court time.
 create or replace function public.enforce_booking_policy()

@@ -45,32 +45,44 @@ create policy "admin write app_settings" on public.app_settings
 -- completed, non-no-show, non-cancelled bookings earns one free session; each
 -- prior free booking is a redemption. balance = earned − redeemed (never < 0).
 -- SECURITY DEFINER so the count is complete regardless of the caller's RLS.
-create or replace function public.free_reward_balance(uid uuid)
-returns integer
-language sql
-security definer
-stable
-set search_path = pg_catalog, public
-as $$
-  select greatest(
-    0,
-    floor(
-      (
-        select count(*) from public.bookings
-        where user_id = uid
-          and status in ('confirmed', 'completed')
-          and no_show = false
-          and end_time < now()
-      ) / 10.0
-    )::int
-    - (
-        select count(*) from public.bookings
-        where user_id = uid
-          and is_free_reward = true
-          and status <> 'cancelled'
-      )::int
-  );
-$$;
+-- Fresh installs only: later migrations (security-boundary.sql,
+-- post-lockdown-integrity.sql, auto-complete-rewards.sql) replace this with the
+-- paid-only ledger and a default argument. Re-creating it here on a rerun would
+-- fail on that signature and, if it succeeded, would downgrade the ledger.
+do $outer$
+begin
+  if to_regprocedure('public.free_reward_balance(uuid)') is null then
+    execute $fn$
+    create function public.free_reward_balance(uid uuid)
+    returns integer
+    language sql
+    security definer
+    stable
+    set search_path = pg_catalog, public
+    as $$
+      select greatest(
+        0,
+        floor(
+          (
+            select count(*) from public.bookings
+            where user_id = uid
+              and status in ('confirmed', 'completed')
+              and no_show = false
+              and end_time < now()
+          ) / 10.0
+        )::int
+        - (
+            select count(*) from public.bookings
+            where user_id = uid
+              and is_free_reward = true
+              and status <> 'cancelled'
+          )::int
+      );
+    $$;
+    $fn$;
+  end if;
+end
+$outer$;
 
 -- ---- server-authoritative booking price ------------------------------------
 -- Mirrors the app's pricing rule (src/app/(tabs)/book.tsx):
