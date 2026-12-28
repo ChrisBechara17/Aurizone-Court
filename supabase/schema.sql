@@ -171,7 +171,8 @@ insert into public.court_rules (title, content, sort_order) values
   ('Proper shoes required', 'Non-marking court shoes are required at all times.', 8),
   ('No food inside the court', 'Food is not allowed on the playing surface. Water bottles are fine.', 9),
   ('Admin may cancel', 'Management may cancel bookings if needed for maintenance or events.', 10),
-  ('Weather / outdoor policy', 'Outdoor sessions may be rescheduled in case of adverse weather. (Policy placeholder.)', 11);
+  ('Weather / outdoor policy', 'Outdoor sessions may be rescheduled in case of adverse weather. (Policy placeholder.)', 11),
+  ('Maximum 2 upcoming bookings', 'You can hold up to 2 upcoming court bookings at a time. Once one ends or is cancelled, you can book another. Coaching sessions don''t count.', 12);
 
 insert into public.membership_packages (name, description, sport_type, is_coming_soon) values
   ('5-Session Tennis Package', 'Five tennis sessions at a discounted bundle rate.', 'tennis', true),

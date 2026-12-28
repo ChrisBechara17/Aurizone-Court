@@ -92,3 +92,27 @@ test('completed sessions accrue progress and no-shows accrue strikes', () => {
   expect(computeLoyalty([completed, noShow]).goodBookings).toBe(1);
   expect(computeStanding([completed, noShow]).strikes).toBe(1);
 });
+
+const threeNoShows = () => ['a', 'b', 'c'].map((id) =>
+  booking({ id, status: 'confirmed', completedAt: null, noShow: true }),
+);
+const futureCourt = {
+  userId: 'user', courtId: 'court', sportType: 'tennis' as const, date: venueCalendarDate('2030-07-20'),
+  startTime: '18:00', durationHours: 1, repeatWeekly: false, repeatCount: 1,
+};
+
+test('three no-shows block a player but never an admin', () => {
+  expect(computeStanding(threeNoShows()).disabled).toBe(true);
+  expect(computeStanding(threeNoShows(), true)).toMatchObject({ strikes: 0, disabled: false });
+  expect(createCourtBooking(futureCourt, threeNoShows(), [], pricing).ok).toBe(false);
+  expect(createCourtBooking({ ...futureCourt, isAdmin: true }, threeNoShows(), [], pricing).ok).toBe(true);
+});
+
+test('an unban clears the strikes, keeps the no-shows, and new ones count again', () => {
+  const cleared = threeNoShows().map((b) => ({ ...b, strikeClearedAt: '2026-02-01T00:00:00Z' }));
+  expect(cleared.every((b) => b.noShow)).toBe(true);
+  expect(computeStanding(cleared)).toMatchObject({ strikes: 0, disabled: false });
+  expect(createCourtBooking(futureCourt, cleared, [], pricing).ok).toBe(true);
+  const again = booking({ id: 'new', status: 'confirmed', completedAt: null, noShow: true });
+  expect(computeStanding([...cleared, again]).strikes).toBe(1);
+});

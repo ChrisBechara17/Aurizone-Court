@@ -44,7 +44,7 @@ export function UserRosterList({ search = '' }: { search?: string }) {
         const ub = bookingsFor(bookings, u.id);
         const txs = loyaltyTransactions.filter((tx) => tx.userId === u.id);
         const loyalty = txs.length > 0 ? computeLoyaltyFromTransactions(txs, ub) : computeLoyalty(ub, loyaltySettings);
-        const standing = computeStanding(ub);
+        const standing = computeStanding(ub, u.isAdmin);
         const upcoming = ub.filter(
           (b) => b.status === 'confirmed' && parseISO(b.endTime).getTime() > Date.now(),
         ).length;
@@ -111,7 +111,8 @@ export function UserRosterList({ search = '' }: { search?: string }) {
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>{upcoming} upcoming</Text>
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {Array.from({ length: standing.maxStrikes }, (_, k) => {
+                    {/* Admins don't collect strikes, so they get no dots. */}
+                    {Array.from({ length: u.isAdmin ? 0 : standing.maxStrikes }, (_, k) => {
                       const filled = k < standing.strikes;
                       return (
                         <View

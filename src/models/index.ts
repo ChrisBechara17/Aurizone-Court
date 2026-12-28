@@ -122,6 +122,8 @@ export interface Booking {
   isFreeReward?: boolean;
   /** Admin-flagged: the user didn't show up (earns a strike / black dot). */
   noShow?: boolean;
+  /** Set when an admin unbanned the player: this no-show no longer counts as a strike. */
+  strikeClearedAt?: string | null;
   /** Tennis add-on: ball machine (ball launcher) was included. */
   ballMachine?: boolean;
 }

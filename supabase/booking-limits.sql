@@ -6,17 +6,18 @@
 --
 -- Stops one account from hoarding the shared court:
 --   • max_active_bookings_per_player — upcoming confirmed court bookings a
---     player may hold at once (default 6, the largest single request batch).
+--     player may hold at once (default 2). The court rules shown in the app
+--     state this number, so change the rule text with it.
 --   • booking_horizon_days — how far ahead a player may book (default 30; the
 --     app's date picker shows 14 days).
 -- Admin-owned bookings (coach sessions, special events) are exempt. Both values
 -- live in app_settings so they can be changed without redeploying:
---   update public.app_settings set value = 8 where key = 'max_active_bookings_per_player';
+--   update public.app_settings set value = 3 where key = 'max_active_bookings_per_player';
 -- ============================================================================
 
 insert into public.app_settings (key, value)
 values
-  ('max_active_bookings_per_player', 6),
+  ('max_active_bookings_per_player', 2),
   ('booking_horizon_days', 30)
 on conflict (key) do nothing;
 
@@ -41,7 +42,7 @@ begin
     return new;
   end if;
 
-  select coalesce((select value::integer from public.app_settings where key = 'max_active_bookings_per_player'), 6),
+  select coalesce((select value::integer from public.app_settings where key = 'max_active_bookings_per_player'), 2),
          coalesce((select value::integer from public.app_settings where key = 'booking_horizon_days'), 30)
     into v_max_active, v_horizon_days;
 

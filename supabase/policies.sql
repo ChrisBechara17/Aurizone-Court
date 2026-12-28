@@ -103,15 +103,9 @@ drop policy if exists "admin delete coaches" on public.coaches;
 create policy "admin delete coaches" on public.coaches for delete using (public.is_admin());
 
 -- ---- bookings -------------------------------------------------------------
--- Users see/manage their own bookings; admins see/manage everyone's.
--- NOTE: the shared-court conflict check itself should run server-side
--- (a Postgres function or your NestJS API), not rely on RLS alone.
--- Any signed-in user can READ all bookings — required so the shared-court
--- conflict check and the availability timeline can see every booked slot.
--- (For stricter privacy, expose a times-only view instead.)
+-- Players never read other people's booking rows. Busy times come from the
+-- court_occupancy view (see privacy-view.sql).
 drop policy if exists "authenticated read all bookings" on public.bookings;
-create policy "authenticated read all bookings" on public.bookings
-  for select to authenticated using (true);
 
 drop policy if exists "users create own bookings" on public.bookings;
 create policy "users create own bookings" on public.bookings

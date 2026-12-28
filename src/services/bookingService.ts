@@ -30,6 +30,8 @@ function statusForDuration(durationHours: number): BookingStatus {
 
 export interface CourtBookingInput {
   userId: string;
+  /** Admins never collect strikes, so they are never blocked. */
+  isAdmin?: boolean;
   courtId: string;
   sportType: SportType;
   date: Date;
@@ -69,7 +71,7 @@ export function createCourtBooking(
   // Standing & the one-booking limit are per-user; court conflicts span everyone.
   const userBookings = existing.filter((b) => b.userId === input.userId);
 
-  if (computeStanding(userBookings).disabled) {
+  if (computeStanding(userBookings, input.isAdmin).disabled) {
     return {
       ok: false,
       created: [],

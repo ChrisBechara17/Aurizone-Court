@@ -109,7 +109,7 @@ interface AppState {
   logout: () => Promise<void>;
   deleteAccount: () => Promise<ActionResult>;
 
-  bookCourt: (input: Omit<CourtBookingInput, 'userId' | 'courtId'>) => Promise<CreateResult>;
+  bookCourt: (input: Omit<CourtBookingInput, 'userId' | 'courtId' | 'isAdmin'>) => Promise<CreateResult>;
   /** Admin: create a coach booking at a chosen slot. */
   bookCoachSession: (input: {
     coachId: string;
@@ -123,6 +123,8 @@ interface AppState {
   cancelBooking: (id: string, force?: boolean, reason?: string) => Promise<ActionResult>;
   markBookingCompleted: (id: string) => Promise<ActionResult>;
   markBookingNoShow: (id: string, reason: string) => Promise<ActionResult>;
+  undoBookingNoShow: (id: string) => Promise<ActionResult>;
+  restoreAccount: (userId: string) => Promise<ActionResult>;
   rescheduleBooking: (id: string, input: { date: Date; startTime: string; durationHours: number; overrideOperatingHours?: boolean }) => Promise<ActionResult>;
   registerPushToken: () => Promise<void>;
   receiveRealtimeNotification: (notification: UserNotification) => void;
@@ -559,7 +561,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const build = () => {
         const { bookings, occupancy, courtBlocks } = get();
         return createCourtBooking(
-          { ...input, userId: user.id, courtId: court.id },
+          { ...input, userId: user.id, isAdmin: user.isAdmin, courtId: court.id },
           [...bookings, ...occupancy],
           courtBlocks,
           get().pricing,
@@ -803,7 +805,8 @@ export const useAppStore = create<AppState>((set, get) => {
       if (!target) return { ok: false, error: 'Booking not found.' };
       const cleanReason = reason.trim();
       if (!cleanReason) return { ok: false, error: 'A no-show reason is required.' };
-      if (target.status !== 'confirmed') return { ok: false, error: 'Only confirmed bookings can be marked no-show.' };
+      // Finished sessions complete on their own, so a late no-show is still allowed.
+      if (target.status === 'cancelled' || target.noShow) return { ok: false, error: 'This booking cannot be marked no-show.' };
       if (new Date(target.startTime).getTime() > Date.now()) {
         return { ok: false, error: 'A booking cannot be marked no-show before it starts.' };
       }
@@ -814,10 +817,54 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       dataRevision += 1;
       set({
-        bookings: get().bookings.map((b) => (b.id === id ? { ...b, noShow: true, noShowReason: cleanReason } : b)),
+        bookings: get().bookings.map((b) => (b.id === id
+          ? { ...b, status: 'confirmed', completedAt: null, noShow: true, noShowReason: cleanReason }
+          : b)),
       });
+      void get().refresh(); // points changed on the server
       await audit('booking.no_show', 'booking', id, `Marked no-show: ${cleanReason}`, { reason: cleanReason });
       await notifyUser(target.userId, 'No-show recorded', `A no-show was recorded: ${cleanReason}`, 'booking_no_show', 'booking', id);
+      return { ok: true };
+    },
+
+    // The server writes the audit log and player notification for both of these.
+    undoBookingNoShow: async (id) => {
+      if (!get().user?.isAdmin) return { ok: false, error: 'Only admins can undo a no-show.' };
+      const target = get().bookings.find((b) => b.id === id);
+      if (!target) return { ok: false, error: 'Booking not found.' };
+      if (target.status !== 'confirmed' || !target.noShow) return { ok: false, error: 'This booking has no no-show to undo.' };
+      try {
+        await supabaseService.undoNoShow(id);
+      } catch (e: any) {
+        return { ok: false, error: e?.message ?? 'Could not undo the no-show.' };
+      }
+      dataRevision += 1;
+      set({
+        bookings: get().bookings.map((b) =>
+          b.id === id ? { ...b, noShow: false, noShowReason: null, strikeClearedAt: null } : b,
+        ),
+      });
+      void get().refresh(); // points changed on the server
+      return { ok: true };
+    },
+
+    restoreAccount: async (userId) => {
+      if (!get().user?.isAdmin) return { ok: false, error: 'Only admins can unban a player.' };
+      try {
+        await supabaseService.restoreAccount(userId);
+      } catch (e: any) {
+        return { ok: false, error: e?.message ?? 'Could not unban this player.' };
+      }
+      const clearedAt = new Date().toISOString();
+      dataRevision += 1;
+      set({
+        bookings: get().bookings.map((b) =>
+          b.userId === userId && b.noShow && b.status !== 'cancelled' && !b.strikeClearedAt
+            ? { ...b, strikeClearedAt: clearedAt }
+            : b,
+        ),
+      });
+      void get().refresh();
       return { ok: true };
     },
 

@@ -59,7 +59,7 @@ export default function ProfileScreen() {
   const loyalty = myTransactions.length > 0
     ? computeLoyaltyFromTransactions(myTransactions, bookings)
     : computeLoyalty(bookings, loyaltySettings);
-  const standing = computeStanding(bookings);
+  const standing = computeStanding(bookings, user?.isAdmin);
 
   const initials = (user?.name ?? 'P')
     .split(' ')
@@ -165,8 +165,8 @@ export default function ProfileScreen() {
           </GlassCard>
         </Animated.View>
 
-        {/* Account standing (no-show strikes) */}
-        <Animated.View entering={FadeInDown.delay(60).duration(400)} style={{ gap: 10 }}>
+        {/* Account standing (no-show strikes). Admins don't collect strikes. */}
+        {!user?.isAdmin ? <Animated.View entering={FadeInDown.delay(60).duration(400)} style={{ gap: 10 }}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>Account Standing</Text>
           <GlassCard accent={standing.disabled ? COLORS.danger : undefined}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -200,7 +200,7 @@ export default function ProfileScreen() {
               </View>
             </View>
           </GlassCard>
-        </Animated.View>
+        </Animated.View> : null}
 
         {/* Loyalty / rewards section */}
         <Animated.View entering={FadeInDown.delay(80).duration(400)} style={{ gap: 10 }}>

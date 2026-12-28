@@ -53,6 +53,7 @@ with (security_invoker = off) as
   from public.bookings b
   where b.status = 'confirmed' and b.uses_main_court = true;
 
+revoke all on public.court_occupancy from public, anon, authenticated;
 grant select on public.court_occupancy to authenticated;
 
 -- ---- 4) admin-set half-court rate -----------------------------------------

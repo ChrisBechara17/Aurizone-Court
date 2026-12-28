@@ -14,6 +14,8 @@ const body = z.discriminatedUnion('action', [
   z.object({ requestId: uuid, action: z.literal('cancel'), bookingId: uuid, reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ requestId: uuid, action: z.literal('complete'), bookingId: uuid }).strict(),
   z.object({ requestId: uuid, action: z.literal('no_show'), bookingId: uuid, reason: z.string().trim().min(1).max(500) }).strict(),
+  z.object({ requestId: uuid, action: z.literal('undo_no_show'), bookingId: uuid }).strict(),
+  z.object({ requestId: uuid, action: z.literal('account_restore'), userId: uuid }).strict(),
   z.object({ requestId: uuid, action: z.literal('reschedule'), bookingId: uuid, startTime: isoDate, endTime: isoDate, durationMinutes: z.number().int().min(30).max(180), overrideOperatingHours: z.boolean().default(false) }).strict(),
   z.object({ requestId: uuid, action: z.literal('block_create'), courtId: uuid, startTime: isoDate, endTime: isoDate, reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ requestId: uuid, action: z.literal('block_remove'), blockId: uuid }).strict(),
@@ -45,6 +47,17 @@ async function sendNotificationPush(ctx: any, notificationId?: string | null) {
 Deno.serve((req) => run(req, true, async (ctx) => {
   await limit(ctx, 'admin-bookings', 120, 600);
   const input = await parse(req, body);
+
+  if (input.action === 'account_restore') {
+    const { data, error } = await ctx.admin.rpc('secure_admin_restore_account', {
+      p_actor_user_id: ctx.user.id, p_request_id: input.requestId, p_user_id: input.userId,
+    });
+    if (error) rpcError(error);
+    const restored = data as (BookingRpcResult & { strikes_cleared?: number }) | null;
+    if (!restored) rpcError({ message: 'Malformed account restore RPC result.' });
+    if (shouldDispatchMutationPush(restored)) await sendNotificationPush(ctx, restored.notification_id);
+    return { strikesCleared: restored.strikes_cleared ?? 0 };
+  }
 
   const scheduleAction = input.action === 'block_create' || input.action === 'block_remove' || input.action === 'coach_create';
   const payload = input.action === 'coach_create'

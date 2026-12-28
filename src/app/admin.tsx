@@ -648,7 +648,7 @@ export default function AdminScreen() {
         const ub = bookingsFor(bookings, u.id);
         const txs = loyaltyTransactions.filter((tx) => tx.userId === u.id);
         const loyalty = txs.length > 0 ? computeLoyaltyFromTransactions(txs, ub) : computeLoyalty(ub, loyaltySettings);
-        const standing = computeStanding(ub);
+        const standing = computeStanding(ub, u.isAdmin);
         return {
           name: u.name,
           phone_or_email: u.phoneOrEmail,
