@@ -59,7 +59,8 @@ export default function BookScreen() {
   const [sport, setSport] = useState<SportType>(initialSport);
 
   const [date, setDate] = useState<Date>(() => venueCalendarDateFromParam(params.date));
-  const [time, setTime] = useState(params.time ?? '18:00');
+  // Null after a booking goes through: nothing is chosen until the player picks.
+  const [time, setTime] = useState<string | null>(params.time ?? '18:00');
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [duration, setDuration] = useState<number>(() => durationFromParam(params.duration) ?? 1);
   const [useFree, setUseFree] = useState(false);
@@ -82,6 +83,7 @@ export default function BookScreen() {
     if (requested) setDuration(requested);
   }
   const [result, setResult] = useState<CreateResult | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // An error is about the choice that caused it, so a new choice clears it.
   const choice = [sport, venueDateKey(date), time, duration, halfCourt, ballMachine, useFree].join('|');
@@ -120,8 +122,8 @@ export default function BookScreen() {
 
   // Snap the selected time into the day's valid slots. Adjust during render
   // (converges: after the snap, `time` is one of daySlots).
-  if (!applyingRequest && daySlots.length > 0 && !daySlots.includes(time)) setTime(daySlots[0]);
-  const selectedTime = daySlots.includes(time) ? time : daySlots[0] ?? null;
+  if (!applyingRequest && time !== null && daySlots.length > 0 && !daySlots.includes(time)) setTime(daySlots[0]);
+  const selectedTime = time === null || daySlots.includes(time) ? time : daySlots[0] ?? null;
 
   // Booking policy: only disabled accounts (3+ no-shows) are blocked. Users may
   // hold any number of upcoming bookings.
@@ -157,14 +159,14 @@ export default function BookScreen() {
     });
   }, [date, duration, occupancy, courtBlocks, half, dayHours, daySlots]);
 
-  const timeTaken = selectedTime !== null && unavailable.includes(selectedTime);
+  // While saving, the slot turns busy because of this very booking.
+  const timeTaken = !submitting && selectedTime !== null && unavailable.includes(selectedTime);
   const start = selectedInstant;
   const end = start ? calculateEndTime(start, duration) : null;
   const machineCost = machineActive ? pricing.ballMachineRate * duration : 0;
   // Free reward covers the court; the ball-machine add-on is still charged.
   const total = Math.round((isFree ? machineCost : price * duration + machineCost) * 100) / 100;
 
-  const [submitting, setSubmitting] = useState(false);
   // State updates land a render later, so a fast double tap needs a ref.
   const inFlight = useRef(false);
 
@@ -191,25 +193,29 @@ export default function BookScreen() {
     }
     inFlight.current = true;
     setSubmitting(true);
-    const res = await bookCourt({
-      sportType: sport,
-      date,
-      startTime: selectedTime,
-      durationHours: duration,
-      repeatWeekly: false,
-      repeatCount: 1,
-      useFreeSession: isFree,
-      ballMachine: machineActive,
-      halfCourt: half,
-    }).finally(() => {
+    try {
+      const res = await bookCourt({
+        sportType: sport,
+        date,
+        startTime: selectedTime,
+        durationHours: duration,
+        repeatWeekly: false,
+        repeatCount: 1,
+        useFreeSession: isFree,
+        ballMachine: machineActive,
+        halfCourt: half,
+      });
+      if (!res.ok && res.created.length === 0) {
+        setError(res.error ?? 'This slot is unavailable.');
+        return;
+      }
+      // Clear the choice, or the page would warn that the time is taken, by you.
+      setTime(null);
+      setResult(res);
+    } finally {
       inFlight.current = false;
       setSubmitting(false);
-    });
-    if (!res.ok && res.created.length === 0) {
-      setError(res.error ?? 'This slot is unavailable.');
-      return;
     }
-    setResult(res);
   };
 
   return (
@@ -251,10 +257,10 @@ export default function BookScreen() {
           ) : (
             <TimeSlotPicker value={time} onChange={setTime} accent={accent} unavailable={unavailable} slots={daySlots} />
           )}
-          {unavailable.includes(time) ? (
+          {timeTaken && selectedTime ? (
             <ErrorBanner
               message={
-                !fitsVenueOperatingWindow(date, time, duration, dayHours)
+                !fitsVenueOperatingWindow(date, selectedTime, duration, dayHours)
                   ? 'This duration would run past closing time.'
                   : half
                   ? 'Both halves of the court are booked at this time.'
@@ -355,8 +361,8 @@ export default function BookScreen() {
 
       <BookingBar
         bottom={barHeight}
-        title={start ? `${fmtDate(start)} · ${fmtTime(start)}` : 'Pick a date and time'}
-        detail={!start ? 'No start time selected' : timeTaken ? 'Not available, pick another time' : `${sportLabel(sport)} · ${formatDuration(duration)}`}
+        title={start ? `${fmtDate(start)} · ${fmtTime(start)}` : 'Pick a time'}
+        detail={!start ? 'Choose when you want to play' : timeTaken ? 'Not available, pick another time' : `${sportLabel(sport)} · ${formatDuration(duration)}`}
         total={start && !timeTaken ? (isFree && total === 0 ? 'Free' : `$${total}`) : null}
         accent={accent}
         error={error}

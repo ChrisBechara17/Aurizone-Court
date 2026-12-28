@@ -6,7 +6,7 @@ import { COLORS } from '@/constants/colors';
 import { timeSlots } from '@/utils/dateUtils';
 
 interface Props {
-  value: string; // "HH:mm"
+  value: string | null; // "HH:mm", or null when nothing is chosen yet
   onChange: (t: string) => void;
   accent?: string;
   /** times that should appear disabled (already booked / past closing). "HH:mm" */
@@ -34,14 +34,14 @@ const pretty = (t: string) => format(parse(t, 'HH:mm', new Date()), 'h:mm a');
 export function TimeSlotPicker({ value, onChange, accent = COLORS.neon, unavailable = [], slots }: Props) {
   const fallbackSlots = useMemo(() => timeSlots(), []);
   const allSlots = slots ?? fallbackSlots;
-  const [period, setPeriod] = useState<PeriodKey>(periodOf(value));
+  const [period, setPeriod] = useState<PeriodKey>(value ? periodOf(value) : 'evening');
 
   // Follow the selected value into its period (e.g. when parent resets time).
   // Adjust during render when `value` changes, instead of syncing in an effect.
   const [prevValue, setPrevValue] = useState(value);
   if (value !== prevValue) {
     setPrevValue(value);
-    setPeriod(periodOf(value));
+    if (value) setPeriod(periodOf(value));
   }
 
   const periodSlots = allSlots.filter((t) => periodOf(t) === period);
