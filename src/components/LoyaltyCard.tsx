@@ -17,14 +17,14 @@ export function LoyaltyCard({ loyalty, onPress }: Props) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ transform: [{ scale: pressed && onPress ? 0.99 : 1 }] })}>
       <LinearGradient
-        colors={[`${accent}2e`, COLORS.glassEdge]}
+        colors={[COLORS.card, COLORS.card]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{
           borderRadius: 24,
           padding: 18,
           borderWidth: 1,
-          borderColor: `${accent}66`,
+          borderColor: COLORS.cardBorder,
           gap: 14,
         }}
       >

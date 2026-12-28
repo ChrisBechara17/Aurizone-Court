@@ -35,7 +35,7 @@ export default function RulesScreen() {
           <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900' }}>Court Rules</Text>
         </View>
 
-        <GlassCard accent={COLORS.tennis}>
+        <GlassCard>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <ShieldCheck size={26} color={COLORS.tennis} />
             <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '700', flex: 1 }}>

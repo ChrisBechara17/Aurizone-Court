@@ -1,7 +1,8 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { Booking, Coach, CourtBlock } from '@/models';
 import { COLORS, sportAccent, sportLabel } from '@/constants/colors';
+import { FreeGap } from '@/utils/freeSlots';
 import { OPEN_HOUR, CLOSE_HOUR, fmtTime, sameVenueDate, timeToMinutes, venueMinutesForInstant, tryVenueOperatingWindow } from '@/utils/dateUtils';
 
 const HOUR_HEIGHT = 64;
@@ -16,10 +17,13 @@ interface Props {
   coaches: Coach[];
   openTime?: string;
   closeTime?: string;
+  /** Free times to offer as tappable gaps. */
+  gaps?: FreeGap[];
+  onPickGap?: (gap: FreeGap) => void;
 }
 
 /** Vertical day timeline of Main Court occupancy (the one shared court). */
-export function CourtTimeline({ date, bookings, courtBlocks, coaches, openTime, closeTime }: Props) {
+export function CourtTimeline({ date, bookings, courtBlocks, coaches, openTime, closeTime, gaps = [], onPickGap }: Props) {
   const coachName = (id: string | null) => coaches.find((c) => c.id === id)?.name ?? 'Coach';
   const openHour = openTime ? timeToMinutes(openTime) / 60 : OPEN_HOUR;
   const closeHour = closeTime ? timeToMinutes(closeTime) / 60 : CLOSE_HOUR;
@@ -91,6 +95,30 @@ export function CourtTimeline({ date, bookings, courtBlocks, coaches, openTime, 
             }}
           />
         ))}
+
+        {/* Free gaps */}
+        {onPickGap ? gaps.map((gap) => (
+          <Pressable
+            key={gap.time}
+            onPress={() => onPickGap(gap)}
+            accessibilityRole="button"
+            accessibilityLabel={`Book ${format(new Date(2000, 0, 1, 0, timeToMinutes(gap.time)), 'h:mm a')}`}
+            style={({ pressed }) => ({
+              position: 'absolute',
+              top: ((timeToMinutes(gap.time) - openHour * 60) / 60) * HOUR_HEIGHT + 3,
+              left: 6,
+              right: 6,
+              height: (gap.minutes / 60) * HOUR_HEIGHT - 5,
+              borderRadius: 12,
+              alignItems: 'flex-end',
+              justifyContent: 'center',
+              paddingHorizontal: 12,
+              backgroundColor: pressed ? `${COLORS.neon}26` : 'transparent',
+            })}
+          >
+            <Text style={{ color: COLORS.neon, fontSize: 12, fontWeight: '700' }}>Book</Text>
+          </Pressable>
+        )) : null}
 
         {/* Blocked slots (maintenance/admin) */}
         {blocks.map((blk) => {

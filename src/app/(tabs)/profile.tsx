@@ -17,10 +17,11 @@ import {
   Sparkles,
   Sun,
   Trash2,
-  Trophy,
+  Ticket,
 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
+import { MenuRow } from '@/components/MenuRow';
 import { GlassCard } from '@/components/GlassCard';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { Toggle } from '@/components/Toggle';
@@ -99,7 +100,7 @@ export default function ProfileScreen() {
         <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900' }}>Profile</Text>
 
         <Animated.View entering={FadeInDown.duration(400)}>
-          <GlassCard accent={COLORS.neon}>
+          <GlassCard>
             <View style={{ gap: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                 <LinearGradient
@@ -245,33 +246,31 @@ export default function ProfileScreen() {
         ) : null}
 
         <View style={{ gap: 12 }}>
-          <Row
-            icon={<Gift size={20} color={loyalty.tier.color} />}
+          <MenuRow
+            Icon={Gift}
+            color={loyalty.tier.color}
             label="Rewards & Loyalty"
             sub={`${loyalty.tier.name} · ${loyalty.points} pts`}
             onPress={() => router.push('/loyalty')}
           />
-          <Row
-            icon={<Trophy size={20} color={COLORS.neon} />}
+          <MenuRow
+            Icon={Ticket}
+            color={COLORS.neon}
             label="My Bookings"
             onPress={() => router.push('/(tabs)/bookings')}
           />
-          <Row
-            icon={<Bell size={20} color={unreadNotifications > 0 ? COLORS.neon : COLORS.textMuted} />}
+          <MenuRow
+            Icon={Bell}
+            color={unreadNotifications > 0 ? COLORS.neon : COLORS.textMuted}
             label="Notifications"
             sub={unreadNotifications > 0 ? `${unreadNotifications} unread` : 'All caught up'}
             onPress={() => router.push('/notifications' as any)}
           />
-          <Row
-            icon={<BookOpen size={20} color={COLORS.tennis} />}
+          <MenuRow
+            Icon={BookOpen}
+            color={COLORS.tennis}
             label="Court Rules"
             onPress={() => router.push('/rules')}
-          />
-          <Row
-            icon={<Sparkles size={20} color={COLORS.coach} />}
-            label="Memberships & Packages"
-            sub="Coming soon"
-            onPress={() => router.push('/memberships')}
           />
         </View>
 
@@ -482,42 +481,4 @@ function maskEmail(email?: string): string {
   if (!domain) return '•'.repeat(Math.max(4, email.length));
   const head = userPart.slice(0, Math.min(2, userPart.length));
   return `${head}${'•'.repeat(Math.max(3, userPart.length - head.length))}@${domain}`;
-}
-
-function Row({
-  icon,
-  label,
-  sub,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  sub?: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.99 : 1 }] })}>
-      <GlassCard padded={false}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: COLORS.chip,
-            }}
-          >
-            {icon}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>{label}</Text>
-            {sub ? <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>{sub}</Text> : null}
-          </View>
-          <ChevronRight size={20} color={COLORS.textMuted} />
-        </View>
-      </GlassCard>
-    </Pressable>
-  );
 }

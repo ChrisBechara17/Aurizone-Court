@@ -63,7 +63,7 @@ RLS policies, and transactional RPCs remain authoritative.
 - Zustand for application state
 - Supabase Auth, Postgres, Realtime, RLS, RPCs, and Edge Functions
 - AsyncStorage for local preferences and Supabase session persistence
-- NativeWind and reusable themed React Native components
+- Reusable themed React Native components
 - React Hook Form and Zod
 - date-fns and date-fns-tz
 - Expo Notifications and server-scheduled booking reminders
@@ -98,7 +98,7 @@ supabase/
 
 ### Requirements
 
-- Node.js 20.19 or newer
+- Node.js 22.13 or newer
 - npm
 - Expo Go for basic UI testing, or an Expo development build for native push
   notification testing

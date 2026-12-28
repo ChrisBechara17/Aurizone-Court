@@ -1,20 +1,19 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarCheck, CalendarRange, Gift, Rocket, Users } from 'lucide-react-native';
+import { CalendarRange, Gift, Rocket, Users } from 'lucide-react-native';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
 import { SportModeCard } from '@/components/SportModeCard';
-import { MainCourtCard } from '@/components/MainCourtCard';
 import { DateSelector } from '@/components/DateSelector';
 import { TimeSlotPicker } from '@/components/TimeSlotPicker';
 import { DurationSelector } from '@/components/DurationSelector';
 import { PriceSummaryCard } from '@/components/PriceSummaryCard';
-import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
+import { BookingBar } from '@/components/BookingBar';
 import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { Toggle } from '@/components/Toggle';
-import { COLORS, sportAccent } from '@/constants/colors';
+import { COLORS, sportAccent, sportLabel } from '@/constants/colors';
 import { SportType } from '@/models';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
 import { CreateResult } from '@/services/bookingService';
@@ -29,9 +28,10 @@ import {
   timeSlotsForOperatingHours,
   venueDateKey,
   tryCombineDateAndTime,
+  venueCalendarDateFromParam,
   venueToday,
 } from '@/utils/dateUtils';
-import { courtRate } from '@/constants/prices';
+import { ALLOWED_DURATIONS, courtRate } from '@/constants/prices';
 import { availableHalfSide, hasCourtConflict } from '@/utils/conflictUtils';
 import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty';
 import { computeStanding } from '@/utils/accountStanding';
@@ -40,8 +40,9 @@ import { useBottomNavigationMetrics } from '@/hooks/useBottomNavigationMetrics';
 export default function BookScreen() {
   useThemeName();
   const router = useRouter();
-  const { contentBottomPadding } = useBottomNavigationMetrics();
-  const params = useLocalSearchParams<{ sport?: string }>();
+  const { barHeight } = useBottomNavigationMetrics();
+  const [bookingBarHeight, setBookingBarHeight] = useState(80);
+  const params = useLocalSearchParams<{ sport?: string; date?: string; time?: string; duration?: string; req?: string }>();
   const bookCourt = useAppStore((s) => s.bookCourt);
   const user = useAppStore((s) => s.user);
   const bookings = useAppStore((s) => s.bookings); // the user's own bookings
@@ -57,26 +58,38 @@ export default function BookScreen() {
   const initialSport: SportType = params.sport === 'basketball' ? 'basketball' : 'tennis';
   const [sport, setSport] = useState<SportType>(initialSport);
 
-  // B2: when the Book tab is already mounted, a home quick-action changes the
-  // ?sport param but not component state — sync it so the right sport is shown.
-  // Adjust during render when the param changes, instead of in an effect.
-  const [prevSportParam, setPrevSportParam] = useState(params.sport);
-  if (params.sport !== prevSportParam) {
-    setPrevSportParam(params.sport);
-    if (params.sport === 'basketball' || params.sport === 'tennis') {
-      setSport(params.sport);
-    }
-  }
-  const [date, setDate] = useState<Date>(venueToday());
-  const [time, setTime] = useState('18:00');
+  const [date, setDate] = useState<Date>(() => venueCalendarDateFromParam(params.date));
+  const [time, setTime] = useState(params.time ?? '18:00');
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const [duration, setDuration] = useState(1);
+  const [duration, setDuration] = useState<number>(() => durationFromParam(params.duration) ?? 1);
   const [useFree, setUseFree] = useState(false);
   const [ballMachine, setBallMachine] = useState(false);
   const [halfCourt, setHalfCourt] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+
+  // B2: this tab stays mounted, so a tap elsewhere (Home, the court schedule)
+  // only changes the params. Each tap carries a new `req`; apply its choices.
+  // Adjust during render when it changes, instead of in an effect.
+  const [prevReq, setPrevReq] = useState(params.req);
+  const applyingRequest = params.req !== prevReq;
+  if (applyingRequest) {
+    setPrevReq(params.req);
+    if (params.sport === 'basketball' || params.sport === 'tennis') setSport(params.sport);
+    if (params.date) setDate(venueCalendarDateFromParam(params.date));
+    if (params.time) setTime(params.time);
+    const requested = durationFromParam(params.duration);
+    if (requested) setDuration(requested);
+  }
   const [result, setResult] = useState<CreateResult | null>(null);
+
+  // An error is about the choice that caused it, so a new choice clears it.
+  const choice = [sport, venueDateKey(date), time, duration, halfCourt, ballMachine, useFree].join('|');
+  const [prevChoice, setPrevChoice] = useState(choice);
+  if (choice !== prevChoice) {
+    setPrevChoice(choice);
+    setError(null);
+  }
 
   // Ball machine is a tennis-only paid add-on.
   const machineActive = sport === 'tennis' && ballMachine;
@@ -107,7 +120,7 @@ export default function BookScreen() {
 
   // Snap the selected time into the day's valid slots. Adjust during render
   // (converges: after the snap, `time` is one of daySlots).
-  if (daySlots.length > 0 && !daySlots.includes(time)) setTime(daySlots[0]);
+  if (!applyingRequest && daySlots.length > 0 && !daySlots.includes(time)) setTime(daySlots[0]);
   const selectedTime = daySlots.includes(time) ? time : daySlots[0] ?? null;
 
   // Booking policy: only disabled accounts (3+ no-shows) are blocked. Users may
@@ -144,16 +157,19 @@ export default function BookScreen() {
     });
   }, [date, duration, occupancy, courtBlocks, half, dayHours, daySlots]);
 
+  const timeTaken = selectedTime !== null && unavailable.includes(selectedTime);
   const start = selectedInstant;
   const end = start ? calculateEndTime(start, duration) : null;
   const machineCost = machineActive ? pricing.ballMachineRate * duration : 0;
   // Free reward covers the court; the ball-machine add-on is still charged.
-  const total = isFree ? machineCost : price * duration + machineCost;
+  const total = Math.round((isFree ? machineCost : price * duration + machineCost) * 100) / 100;
 
   const [submitting, setSubmitting] = useState(false);
+  // State updates land a render later, so a fast double tap needs a ref.
+  const inFlight = useRef(false);
 
   const onConfirm = async () => {
-    if (submitting) return;
+    if (inFlight.current) return;
     setError(null);
     if (!selectedTime || !start) return setError('No future start times remain today. Choose another date.');
     // Policy checks only surface when the user actually tries to book.
@@ -173,6 +189,7 @@ export default function BookScreen() {
       setError('Pick a start time in the future.');
       return;
     }
+    inFlight.current = true;
     setSubmitting(true);
     const res = await bookCourt({
       sportType: sport,
@@ -184,8 +201,10 @@ export default function BookScreen() {
       useFreeSession: isFree,
       ballMachine: machineActive,
       halfCourt: half,
+    }).finally(() => {
+      inFlight.current = false;
+      setSubmitting(false);
     });
-    setSubmitting(false);
     if (!res.ok && res.created.length === 0) {
       setError(res.error ?? 'This slot is unavailable.');
       return;
@@ -197,29 +216,19 @@ export default function BookScreen() {
     <ScreenContainer>
       {/* No horizontal padding — each section adds its own 20px so the sport cards
           can go edge-to-edge (a negative margin would be clipped on Android). */}
-      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: contentBottomPadding, gap: 18 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: barHeight + bookingBarHeight + 24, gap: 18 }} showsVerticalScrollIndicator={false}>
         <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900', paddingHorizontal: 20 }}>Book the Court</Text>
 
-        {/* Sport selection — full-bleed so the two cards reach the screen edges,
-            splitting 50/50 at the center. */}
-        <View style={{ gap: 10, paddingHorizontal: 20 }}>
-          <Label text="Select Sport" />
-          <View style={{ gap: 12 }}>
-            <SportModeCard sport="tennis" selected={sport === 'tennis'} onPress={() => setSport('tennis')} />
-            <SportModeCard sport="basketball" selected={sport === 'basketball'} onPress={() => setSport('basketball')} />
-          </View>
-        </View>
-
-        {/* Court */}
-        <View style={{ gap: 10, paddingHorizontal: 20 }}>
-          <Label text="Court" />
-          <MainCourtCard activeSport={sport} />
+        {/* Sport */}
+        <View style={{ gap: 12, paddingHorizontal: 20 }}>
+          <SportModeCard sport="tennis" selected={sport === 'tennis'} onPress={() => setSport('tennis')} />
+          <SportModeCard sport="basketball" selected={sport === 'basketball'} onPress={() => setSport('basketball')} />
         </View>
 
         {/* Date */}
         <View style={{ gap: 10, paddingHorizontal: 20 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Label text="Select Date" />
+            <Label text="Date" />
             <Pressable
               onPress={() => router.push('/availability')}
               hitSlop={8}
@@ -234,7 +243,7 @@ export default function BookScreen() {
 
         {/* Time */}
         <View style={{ gap: 10, paddingHorizontal: 20 }}>
-          <Label text="Start Time" />
+          <Label text="Start time" />
           {dayHours.isClosed ? (
             <ErrorBanner message="The court is closed on this day." />
           ) : daySlots.length === 0 ? (
@@ -249,7 +258,7 @@ export default function BookScreen() {
                   ? 'This duration would run past closing time.'
                   : half
                   ? 'Both halves of the court are booked at this time.'
-                  : 'This slot is unavailable because basketball and tennis share the same court.'
+                  : 'The court is already booked at this time.'
               }
             />
           ) : null}
@@ -270,7 +279,7 @@ export default function BookScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Half court 🏀</Text>
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                    Share the court — another group can book the other half · ${pricing.basketballHalf}/hr
+                    Share the court — another group can book the other half · ${courtRate(pricing, 'basketball', true, peak)}/hr
                   </Text>
                 </View>
               </View>
@@ -341,18 +350,21 @@ export default function BookScreen() {
           total={isFree && total === 0 ? 'FREE 🎁' : `$${total}`}
         /> : null}
 
-        <ErrorBanner message={error} />
-
-        <PrimaryGradientButton
-          label="Confirm Booking"
-          icon={<CalendarCheck size={18} color="#05060f" />}
-          colors={[accent, accent]}
-          onPress={onConfirm}
-          loading={submitting}
-          disabled={!selectedTime}
-        />
         </View>
       </ScrollView>
+
+      <BookingBar
+        bottom={barHeight}
+        title={start ? `${fmtDate(start)} · ${fmtTime(start)}` : 'Pick a date and time'}
+        detail={!start ? 'No start time selected' : timeTaken ? 'Not available, pick another time' : `${sportLabel(sport)} · ${formatDuration(duration)}`}
+        total={start && !timeTaken ? (isFree && total === 0 ? 'Free' : `$${total}`) : null}
+        accent={accent}
+        error={error}
+        loading={submitting}
+        disabled={!selectedTime || timeTaken}
+        onConfirm={onConfirm}
+        onHeight={setBookingBarHeight}
+      />
 
       {/* Success modal */}
       <ConfirmationModal
@@ -368,6 +380,10 @@ export default function BookScreen() {
       />
     </ScreenContainer>
   );
+}
+
+function durationFromParam(value: string | undefined): number | null {
+  return ALLOWED_DURATIONS.find((d) => String(d) === value) ?? null;
 }
 
 function Label({ text }: { text: string }) {

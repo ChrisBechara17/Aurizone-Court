@@ -1,5 +1,3 @@
-import '../global.css';
-
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +12,7 @@ function RootLayout() {
   const hydrate = useAppStore((s) => s.hydrate);
   const hydrated = useAppStore((s) => s.hydrated);
   const userId = useAppStore((s) => s.user?.id ?? null);
+  const onboarded = useAppStore((s) => s.onboarded);
   const theme = useThemeName(); // re-render chrome (status bar / background) on theme change
   useRealtimeSync();
 
@@ -37,10 +36,11 @@ function RootLayout() {
           <Stack.Screen name="onboarding" />
           <Stack.Screen name="verify-otp" />
           <Stack.Screen name="reset-password" />
-          <Stack.Protected guard={hydrated && !userId}>
+          {/* The splash route decides where to go while data loads. */}
+          <Stack.Protected guard={hydrated && !userId} redirectTo={hydrated ? '(tabs)' : 'index'}>
             <Stack.Screen name="auth" />
           </Stack.Protected>
-          <Stack.Protected guard={hydrated && !!userId}>
+          <Stack.Protected guard={hydrated && !!userId} redirectTo={hydrated && onboarded ? 'auth' : 'index'}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="rules" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="memberships" options={{ presentation: 'card', animation: 'slide_from_right' }} />

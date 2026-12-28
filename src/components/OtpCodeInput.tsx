@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, TextInputInstance, View } from 'react-native';
 import { COLORS } from '@/constants/colors';
 
 interface Props {
@@ -27,7 +27,7 @@ export function OtpCodeInput({
   accent = COLORS.neon,
   editable = true,
 }: Props) {
-  const ref = useRef<TextInput>(null);
+  const ref = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (!autoFocus) return;

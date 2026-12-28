@@ -25,7 +25,7 @@ interface Props {
  */
 export function PriceSummaryCard({ rows, total, accent = COLORS.neon }: Props) {
   return (
-    <GlassCard accent={accent}>
+    <GlassCard>
       <Text
         style={{
           color: COLORS.textMuted,
@@ -91,7 +91,7 @@ export function PriceSummaryCard({ rows, total, accent = COLORS.neon }: Props) {
           numberOfLines={1}
           style={{ flex: 1, color: COLORS.text, fontSize: 15, fontWeight: '700', paddingRight: 12 }}
         >
-          Total (display only)
+          Total
         </Text>
         <Text
           numberOfLines={1}

@@ -4,7 +4,7 @@ import { COLORS } from '@/constants/colors';
 
 interface GlassCardProps extends ViewProps {
   children: ReactNode;
-  /** Optional accent color for a subtle top border glow. */
+  /** Optional accent for the border. The glow is kept for the main button. */
   accent?: string;
   padded?: boolean;
 }
@@ -26,8 +26,8 @@ export function GlassCard({
           borderWidth: 1,
           borderRadius: 24,
           padding: padded ? 18 : 0,
-          shadowColor: accent ?? '#000',
-          shadowOpacity: 0.25,
+          shadowColor: '#000',
+          shadowOpacity: 0.12,
           shadowRadius: 18,
           shadowOffset: { width: 0, height: 8 },
         },

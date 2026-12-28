@@ -57,7 +57,7 @@ export function SportModeCard({ sport, selected, onPress }: Props) {
               backgroundColor: `${accent}26`,
             }}
           >
-            <SportIcon sport={sport} size={24} color={accent} />
+            <SportIcon sport={sport} size={28} />
           </View>
           <View style={{ minWidth: 0 }}>
             <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: COLORS.text, fontWeight: '800', fontSize: 17 }}>

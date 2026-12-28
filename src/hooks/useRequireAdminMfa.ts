@@ -32,6 +32,7 @@ export function useRequireAdminMfa(): AdminMfaGateState {
     });
     Promise.race([authService.getMfaStatus(), timeout])
       .then((status) => {
+        clearTimeout(checkingId); // a fast answer must not be reset to 'checking'
         if (timeoutId) clearTimeout(timeoutId);
         if (!active) return;
         if (status.currentLevel === 'aal2') setState('verified');
@@ -41,6 +42,7 @@ export function useRequireAdminMfa(): AdminMfaGateState {
         }
       })
       .catch(() => {
+        clearTimeout(checkingId);
         if (timeoutId) clearTimeout(timeoutId);
         if (active) {
           setState('redirecting');

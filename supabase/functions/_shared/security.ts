@@ -113,6 +113,8 @@ const PUBLIC_RPC_ERRORS: Record<string, { status: number; message: string }> = {
   ADMIN_REQUIRED: { status: 403, message: 'Admin access is required.' },
   AUTH_REQUIRED: { status: 401, message: 'Authentication is required.' },
   BOOKING_CONFLICT: { status: 409, message: 'That time was just booked. Please choose another available slot.' },
+  BOOKING_LIMIT_REACHED: { status: 409, message: 'You already have the maximum number of upcoming bookings. Please wait until one has finished, or contact the front desk.' },
+  BOOKING_TOO_FAR_AHEAD: { status: 400, message: 'That date is too far ahead. Please choose a date closer to today.' },
   BOOKING_IMMUTABLE: { status: 403, message: 'Booking details can only be changed through supported booking actions.' },
   CANCELLATION_CUTOFF: { status: 409, message: 'Bookings cannot be cancelled within 3 hours of the start time.' },
   COURT_BLOCKED: { status: 409, message: 'The court is blocked during this time.' },
