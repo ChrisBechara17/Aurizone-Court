@@ -12,8 +12,9 @@ with (security_invoker = off) as
       )
     );
 
+-- The view runs with its owner's rights, so a write grant would bypass RLS.
+revoke all on public.court_occupancy from public, anon, authenticated;
 grant select on public.court_occupancy to authenticated;
-revoke select on public.court_occupancy from anon;
 
 -- reset booking read policies (safe to re-run)
 drop policy if exists "authenticated read all bookings" on public.bookings;
