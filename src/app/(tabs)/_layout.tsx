@@ -6,6 +6,9 @@ import { COLORS } from '@/constants/colors';
 import { useThemeName } from '@/store/useAppStore';
 import { useBottomNavigationMetrics } from '@/hooks/useBottomNavigationMetrics';
 
+// The tab to open when nothing more specific is asked for, e.g. after signing in.
+export const unstable_settings = { anchor: 'home' };
+
 export default function TabsLayout() {
   const pathname = usePathname();
   const router = useRouter();

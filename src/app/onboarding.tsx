@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewInstance, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CalendarCheck, Repeat } from 'lucide-react-native';
 import { BasketballIcon, TennisIcon } from '@/components/icons/SportIcon';
@@ -12,7 +12,7 @@ import { useAppStore } from '@/store/useAppStore';
 export default function Onboarding() {
   const router = useRouter();
   const complete = useAppStore((s) => s.completeOnboarding);
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
   const [index, setIndex] = useState(0);
   // U4/U8: read dimensions and theme colors at render time, not module load, so
   // the layout follows the real window size (rotation) and the live palette.

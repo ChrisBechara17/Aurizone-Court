@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  ScrollViewInstance,
   Text,
   TextInput,
   View,
@@ -31,7 +32,7 @@ interface FormValues {
 
 export default function Auth() {
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const signUp = useAppStore((s) => s.signUp);
   const login = useAppStore((s) => s.login);
   const resetPassword = useAppStore((s) => s.resetPassword);

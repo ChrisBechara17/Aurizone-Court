@@ -17,7 +17,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
-  Trophy,
+  Ticket,
 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -252,7 +252,7 @@ export default function ProfileScreen() {
             onPress={() => router.push('/loyalty')}
           />
           <Row
-            icon={<Trophy size={20} color={COLORS.neon} />}
+            icon={<Ticket size={20} color={COLORS.neon} />}
             label="My Bookings"
             onPress={() => router.push('/(tabs)/bookings')}
           />

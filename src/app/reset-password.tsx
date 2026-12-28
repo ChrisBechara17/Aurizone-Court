@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove, useRouter } from 'expo-router';
 import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -20,11 +20,11 @@ import { useAppStore } from '@/store/useAppStore';
  */
 export default function ResetPassword() {
   const router = useRouter();
-  const navigation = useNavigation();
   const inputRow = inputRowFor();
-  // Set once this screen deliberately navigates away, so the leave guard below
-  // lets that navigation through instead of treating it as an abandoned flow.
+  // Set once this screen deliberately navigates away. The ref stops a repeated
+  // Back from starting a second sign-out; the state releases the guard below.
   const leaving = useRef(false);
+  const [guarded, setGuarded] = useState(true);
 
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -85,33 +85,39 @@ export default function ResetPassword() {
   // Abandoning the flow must end the recovery session; otherwise it stays live
   // and silently signs the account in on the next cold start (hydrate() finds it),
   // even though the password was never changed.
-  const handleBackToSignIn = useCallback(async () => {
+  const abandon = async () => {
     if (leaving.current) return;
     leaving.current = true;
     try {
       await authService.signOut();
     } finally {
-      router.replace('/auth');
+      leaveTo('/auth');
     }
-  }, [router]);
+  };
 
   // The system Back button and the iOS back swipe must abandon the flow the
   // same way the “Back to Sign in” link does, or the recovery session survives.
+  const releaseGuard = usePreventRemove(guarded, () => void abandon());
+  const leaveTo = (href: '/auth' | '/(tabs)/home') => {
+    leaving.current = true;
+    setGuarded(false);
+    releaseGuard();
+    router.replace(href);
+  };
+
+  // Android Back on the first screen closes the app without removing anything,
+  // so the guard above never hears about it.
+  const abandonRef = useRef(abandon);
   useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-      if (leaving.current) return;
-      event.preventDefault();
-      void handleBackToSignIn();
-    });
+    abandonRef.current = abandon;
+  });
+  useEffect(() => {
     const backPress = BackHandler.addEventListener('hardwareBackPress', () => {
-      void handleBackToSignIn();
+      void abandonRef.current();
       return true;
     });
-    return () => {
-      unsubscribe();
-      backPress.remove();
-    };
-  }, [navigation, handleBackToSignIn]);
+    return () => backPress.remove();
+  }, []);
 
   const verifyMfa = async () => {
     if (!mfaFactorId || mfaCode.length !== 6 || mfaVerifying) return;
@@ -143,14 +149,12 @@ export default function ResetPassword() {
     useAppStore.setState({ user });
     await useAppStore.getState().registerPushToken();
     await useAppStore.getState().refresh();
-    leaving.current = true;
-    router.replace('/(tabs)/home');
+    leaveTo('/(tabs)/home');
     } catch {
       if (passwordChanged) {
         await authService.signOut().catch(() => undefined);
         Alert.alert('Password updated', 'Your password was changed. Please sign in again.');
-        leaving.current = true;
-        router.replace('/auth');
+        leaveTo('/auth');
       } else setError('Could not update password. Please try again.');
     } finally { setSaving(false); }
   };
@@ -259,7 +263,7 @@ export default function ResetPassword() {
             </GlassCard>
           </Animated.View>
 
-          <Pressable onPress={handleBackToSignIn}>
+          <Pressable onPress={() => void abandon()}>
             <Text style={{ color: COLORS.textMuted, fontSize: 14, textAlign: 'center' }}>
               Back to <Text style={{ color: COLORS.neon, fontWeight: '800' }}>Sign in</Text>
             </Text>
