@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewInstance, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CalendarCheck, Repeat } from 'lucide-react-native';
-import { BasketballIcon, TennisIcon } from '@/components/icons/SportIcon';
+import { SportIcon } from '@/components/icons/SportIcon';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
@@ -28,8 +28,8 @@ export default function Onboarding() {
     {
       icon: (_c: string) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <BasketballIcon size={58} color={COLORS.basketball} />
-          <TennisIcon size={58} color={COLORS.tennis} />
+          <SportIcon sport="basketball" size={58} />
+          <SportIcon sport="tennis" size={58} />
         </View>
       ),
       accent: COLORS.basketball,

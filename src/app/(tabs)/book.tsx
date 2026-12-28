@@ -220,7 +220,7 @@ export default function BookScreen() {
         <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900', paddingHorizontal: 20 }}>Book the Court</Text>
 
         {/* Sport */}
-        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20 }}>
+        <View style={{ gap: 12, paddingHorizontal: 20 }}>
           <SportModeCard sport="tennis" selected={sport === 'tennis'} onPress={() => setSport('tennis')} />
           <SportModeCard sport="basketball" selected={sport === 'basketball'} onPress={() => setSport('basketball')} />
         </View>

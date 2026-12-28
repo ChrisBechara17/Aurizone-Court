@@ -1,37 +1,56 @@
-import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { useId } from 'react';
+import Svg, { Circle, ClipPath, Defs, G, Line, RadialGradient, Stop } from 'react-native-svg';
 import { SportType } from '@/models';
 
 interface IconProps {
   size?: number;
-  color?: string;
-  strokeWidth?: number;
 }
 
-/** Basketball: ball outline with the classic cross + side seams. */
-export function BasketballIcon({ size = 24, color = '#fff', strokeWidth = 2 }: IconProps) {
+const BALL = {
+  basketball: { light: '#ffab5c', base: '#f07a1e', dark: '#c2530c', seam: '#3b1a07', seamWidth: 1.25, tilt: -24 },
+  tennis: { light: '#f1ff7a', base: '#cfe83a', dark: '#93b51a', seam: '#ffffff', seamWidth: 1.7, tilt: -38 },
+} as const;
+
+/**
+ * A shaded ball in its real-life colours. The side seams are arcs of circles
+ * centred outside the ball and clipped to it, which is how they look on a real
+ * one; a basketball adds the straight cross.
+ */
+export function SportIcon({ sport, size = 24 }: IconProps & { sport: SportType }) {
+  // Web shares one id namespace across every SVG on the page.
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const ball = BALL[sport];
+  const seam = { stroke: ball.seam, strokeWidth: ball.seamWidth, fill: 'none' };
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={strokeWidth} />
-      <Line x1={12} y1={2} x2={12} y2={22} stroke={color} strokeWidth={strokeWidth} />
-      <Line x1={2} y1={12} x2={22} y2={12} stroke={color} strokeWidth={strokeWidth} />
-      <Path d="M5 4 C 8.5 8, 8.5 16, 5 20" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
-      <Path d="M19 4 C 15.5 8, 15.5 16, 19 20" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Defs>
+        <RadialGradient id={`g${id}`} cx="8" cy="7" r="17" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={ball.light} />
+          <Stop offset="0.5" stopColor={ball.base} />
+          <Stop offset="1" stopColor={ball.dark} />
+        </RadialGradient>
+        <ClipPath id={`c${id}`}>
+          <Circle cx={12} cy={12} r={11} />
+        </ClipPath>
+      </Defs>
+      <Circle cx={12} cy={12} r={11} fill={`url(#g${id})`} />
+      <G clipPath={`url(#c${id})`}>
+        <G transform={`rotate(${ball.tilt} 12 12)`}>
+          {sport === 'basketball' ? (
+            <>
+              <Line x1={12} y1={0} x2={12} y2={24} {...seam} />
+              <Line x1={0} y1={12} x2={24} y2={12} {...seam} />
+              <Circle cx={-1.5} cy={12} r={9} {...seam} />
+              <Circle cx={25.5} cy={12} r={9} {...seam} />
+            </>
+          ) : (
+            <>
+              <Circle cx={-1} cy={12} r={8.6} {...seam} />
+              <Circle cx={25} cy={12} r={8.6} {...seam} />
+            </>
+          )}
+        </G>
+      </G>
     </Svg>
   );
-}
-
-/** Tennis: ball outline with the curved seam (no cross). */
-export function TennisIcon({ size = 24, color = '#fff', strokeWidth = 2 }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={strokeWidth} />
-      <Path d="M6 3.5 C 11 8, 11 16, 6 20.5" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
-      <Path d="M18 3.5 C 13 8, 13 16, 18 20.5" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-/** Sport-aware icon, matching the lucide size/color API. */
-export function SportIcon({ sport, ...rest }: IconProps & { sport: SportType }) {
-  return sport === 'basketball' ? <BasketballIcon {...rest} /> : <TennisIcon {...rest} />;
 }

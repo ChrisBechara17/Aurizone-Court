@@ -8,12 +8,12 @@ import {
   ChevronRight,
   GraduationCap,
   Info,
-  LucideIcon,
   MapPin,
   ShieldCheck,
 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
+import { MenuRow } from '@/components/MenuRow';
 import { NextFreeCard } from '@/components/NextFreeCard';
 import { BookingCard } from '@/components/BookingCard';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
@@ -164,12 +164,10 @@ export default function HomeScreen() {
         </Animated.View>
 
         {/* Links */}
-        <Animated.View entering={FadeInDown.delay(200).duration(400)} style={{ paddingHorizontal: 20 }}>
-          <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.cardBorder, backgroundColor: COLORS.card, overflow: 'hidden' }}>
-            <LinkRow Icon={CalendarRange} label="Court schedule" sub="See what's free this week" onPress={() => router.push('/availability')} first />
-            <LinkRow Icon={GraduationCap} label="Coaches" sub="Private sessions" onPress={() => router.push('/coaches')} />
-            <LinkRow Icon={BookOpen} label="Court rules" sub="Good to know before you play" onPress={() => router.push('/rules')} />
-          </View>
+        <Animated.View entering={FadeInDown.delay(200).duration(400)} style={{ gap: 12, paddingHorizontal: 20 }}>
+          <MenuRow Icon={CalendarRange} color={COLORS.neon} label="Court Schedule" sub="See what's free this week" onPress={() => router.push('/availability')} />
+          <MenuRow Icon={GraduationCap} color={COLORS.coach} label="Coaches" sub="Private sessions" onPress={() => router.push('/coaches')} />
+          <MenuRow Icon={BookOpen} color={COLORS.tennis} label="Court Rules" sub="Good to know before you play" onPress={() => router.push('/rules')} />
         </Animated.View>
 
         {/* Shared court info */}
@@ -205,43 +203,4 @@ export default function HomeScreen() {
 
 function SectionTitle({ title }: { title: string }) {
   return <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800' }}>{title}</Text>;
-}
-
-function LinkRow({
-  Icon,
-  label,
-  sub,
-  onPress,
-  first = false,
-}: {
-  Icon: LucideIcon;
-  label: string;
-  sub: string;
-  onPress: () => void;
-  first?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        minHeight: 62,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderTopWidth: first ? 0 : 1,
-        borderTopColor: COLORS.cardBorder,
-        backgroundColor: pressed ? COLORS.cardStrong : 'transparent',
-      })}
-    >
-      <Icon size={20} color={COLORS.neon} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: COLORS.text, fontWeight: '800', fontSize: 15 }}>{label}</Text>
-        <Text numberOfLines={1} style={{ color: COLORS.textMuted, fontSize: 13 }}>{sub}</Text>
-      </View>
-      <ChevronRight size={18} color={COLORS.textMuted} />
-    </Pressable>
-  );
 }

@@ -89,7 +89,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="bookings"
-        options={{ title: 'My Bookings', tabBarLabel: ({ color }) => <TabLabel label="My Bookings" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={Ticket} focused={focused} color={color} /> }}
+        options={{ title: 'My Bookings', tabBarLabel: ({ color }) => <TabLabel label="Bookings" color={color} />, tabBarIcon: ({ focused, color }) => <TabIcon Icon={Ticket} focused={focused} color={color} /> }}
       />
       <Tabs.Screen
         name="profile"
@@ -102,7 +102,7 @@ export default function TabsLayout() {
 function TabLabel({ label, color }: { label: string; color: ColorValue }) {
   return (
     <Text
-      numberOfLines={2}
+      numberOfLines={1}
       style={{ color, fontSize: 11, lineHeight: 12, fontWeight: '700', marginTop: 2, textAlign: 'center' }}
     >
       {label}

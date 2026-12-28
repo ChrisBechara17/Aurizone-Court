@@ -67,7 +67,7 @@ export function AdminTabBar<K extends string>({ tabs, active, onChange }: Props<
             >
               <t.Icon size={21} color={color} />
             </View>
-            <Text numberOfLines={2} style={{ color, fontSize: 11, lineHeight: 12, fontWeight: '700', marginTop: 2, textAlign: 'center' }}>
+            <Text numberOfLines={1} style={{ color, fontSize: 11, lineHeight: 12, fontWeight: '700', marginTop: 2, textAlign: 'center' }}>
               {t.label}
             </Text>
           </Pressable>

@@ -2,7 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 import { GlassCard } from '@/components/GlassCard';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { SportIcon } from '@/components/icons/SportIcon';
-import { COLORS, sportAccent, sportLabel } from '@/constants/colors';
+import { COLORS, sportLabel } from '@/constants/colors';
 import { SportType } from '@/models';
 
 interface Props {
@@ -45,7 +45,7 @@ export function NextFreeCard({ when, prices, onBook, onPickSport }: Props) {
                 backgroundColor: pressed ? COLORS.cardStrong : COLORS.chip,
               })}
             >
-              <SportIcon sport={sport} size={22} color={sportAccent(sport)} />
+              <SportIcon sport={sport} size={26} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: COLORS.text, fontSize: 14, fontWeight: '800' }}>{sportLabel(sport)}</Text>
                 <Text numberOfLines={1} style={{ color: COLORS.textMuted, fontSize: 12 }}>from ${prices[sport]}/hr</Text>
