@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Bell, Mail } from 'lucide-react-native';
+import { ArrowLeft, Bell, Mail, UserCheck } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
@@ -13,6 +13,7 @@ import { COLORS } from '@/constants/colors';
 import { useAppStore } from '@/store/useAppStore';
 import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty';
 import { computeStanding } from '@/utils/accountStanding';
+import { confirmAction } from '@/utils/confirmAction';
 import { bookingsFor } from '@/utils/adminUsers';
 import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
 import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
@@ -28,6 +29,9 @@ export default function AdminUserScreen() {
   const loyaltySettings = useAppStore((s) => s.loyaltySettings);
   const loyaltyTransactions = useAppStore((s) => s.loyaltyTransactions);
   const adminSendNotification = useAppStore((s) => s.adminSendNotification);
+  const restoreAccount = useAppStore((s) => s.restoreAccount);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreErr, setRestoreErr] = useState<string | null>(null);
   const [noteTitle, setNoteTitle] = useState('');
   const [noteMessage, setNoteMessage] = useState('');
   const [noteErr, setNoteErr] = useState<string | null>(null);
@@ -55,13 +59,28 @@ export default function AdminUserScreen() {
   const loyalty = userTransactions.length > 0
     ? computeLoyaltyFromTransactions(userTransactions, userBookings)
     : computeLoyalty(userBookings, loyaltySettings);
-  const standing = computeStanding(userBookings);
+  const standing = computeStanding(userBookings, target.isAdmin);
   const initials = target.name
     .split(' ')
     .map((w) => w[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+  const runRestore = async () => {
+    if (restoring) return;
+    setRestoreErr(null);
+    setRestoring(true);
+    const res = await restoreAccount(target.id).finally(() => setRestoring(false));
+    if (!res.ok) setRestoreErr(res.error ?? 'Could not unban this player.');
+  };
+  const onRestore = () => confirmAction(
+    `Unban ${target.name}?`,
+    'Their strikes go back to zero and they can book again. Past no-shows stay in their history. They will be notified.',
+    'Unban',
+    () => void runRestore(),
+    false,
+  );
 
   const onSendNotification = async () => {
     if (sendingNotification) return;
@@ -136,10 +155,12 @@ export default function AdminUserScreen() {
                   {standing.disabled ? 'Disabled' : standing.strikes === 0 ? 'Good standing' : 'Warnings active'}
                 </Text>
                 <Text style={{ color: COLORS.textMuted, fontSize: 12, marginTop: 2 }}>
-                  {standing.strikes} of {standing.maxStrikes} no-show strikes
+                  {target.isAdmin
+                    ? "Admins don't collect strikes."
+                    : `${standing.strikes} of ${standing.maxStrikes} no-show strikes`}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              {target.isAdmin ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
                 {Array.from({ length: standing.maxStrikes }, (_, k) => {
                   const filled = k < standing.strikes;
                   return (
@@ -156,13 +177,35 @@ export default function AdminUserScreen() {
                     />
                   );
                 })}
-              </View>
+              </View>}
             </View>
             {standing.disabled ? (
-              <Text style={{ color: COLORS.textMuted, fontSize: 12, marginTop: 10 }}>
-                Undo a no-show on one of their bookings below to restore access.
-              </Text>
+              <View style={{ gap: 10, marginTop: 12 }}>
+                <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
+                  This player can’t book. Unban them, or open a booking below to undo a no-show marked by mistake.
+                </Text>
+                <Pressable
+                  onPress={onRestore}
+                  disabled={restoring}
+                  style={({ pressed }) => ({
+                    opacity: restoring ? 0.55 : pressed ? 0.75 : 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 12,
+                    borderRadius: 14,
+                    backgroundColor: `${ADMIN}22`,
+                    borderWidth: 1,
+                    borderColor: `${ADMIN}66`,
+                  })}
+                >
+                  <UserCheck size={16} color={ADMIN} />
+                  <Text style={{ color: ADMIN, fontWeight: '900', fontSize: 14 }}>{restoring ? 'Unbanning...' : 'Unban Player'}</Text>
+                </Pressable>
+              </View>
             ) : null}
+            <ErrorBanner message={restoreErr} />
           </GlassCard>
         </Animated.View>
 

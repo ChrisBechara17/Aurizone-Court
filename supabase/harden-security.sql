@@ -154,9 +154,8 @@ begin
     end if;
 
     -- 3-strike disable: block booking once the account has 3+ no-shows.
-    select count(*) into strike_count
-    from public.bookings
-    where user_id = new.user_id and no_show = true and status <> 'cancelled';
+    -- account_strikes() is defined in account-standing.sql.
+    strike_count := public.account_strikes(new.user_id);
     if strike_count >= 3 then
       raise exception 'ACCOUNT_DISABLED: Your account is disabled after 3 no-shows. Please contact the front desk.';
     end if;

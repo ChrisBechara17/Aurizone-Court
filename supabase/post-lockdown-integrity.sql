@@ -85,8 +85,8 @@ create or replace view public.court_occupancy with (security_invoker = off) as
       b.status='confirmed'
       or (b.status='completed' and (b.end_time at time zone 'Asia/Beirut')::date=(now() at time zone 'Asia/Beirut')::date)
     );
+revoke all on public.court_occupancy from public, anon, authenticated;
 grant select on public.court_occupancy to authenticated;
-revoke select on public.court_occupancy from anon;
 
 -- Ten completed PAID sessions earn one reward. Existing free bookings remain
 -- redemptions, but never generate progress toward another reward.
@@ -182,8 +182,8 @@ begin
   perform 1 from public.users where id = p_actor_user_id for update;
   if not found then raise exception 'PROFILE_REQUIRED: User profile not found.' using errcode = 'foreign_key_violation'; end if;
 
-  select count(*) into v_strikes from public.bookings
-    where user_id = p_actor_user_id and no_show = true and status <> 'cancelled';
+  -- Defined in account-standing.sql. Admins are exempt.
+  v_strikes := public.account_strikes(p_actor_user_id);
   if v_strikes >= 3 then
     raise exception 'ACCOUNT_DISABLED: Your account is disabled after 3 no-shows.' using errcode = 'insufficient_privilege';
   end if;
@@ -346,8 +346,15 @@ begin
       returning id into v_notification_id;
   elsif p_action = 'no_show' then
     v_reason := btrim(p_payload ->> 'reason');
-    if v_booking.status <> 'confirmed' or v_booking.start_time > now() or v_booking.no_show or v_reason = '' then
-      raise exception 'INVALID_STATE: Only a started confirmed booking can be marked no-show.' using errcode = 'check_violation';
+    if v_booking.status not in ('confirmed','completed') or v_booking.start_time > now() or v_booking.no_show or v_reason = '' then
+      raise exception 'INVALID_STATE: Only a started booking can be marked no-show.' using errcode = 'check_violation';
+    end if;
+    -- Sessions complete on their own a day after they end, so a late no-show first
+    -- takes the completion back, including any earlier correction on this booking.
+    if v_booking.status = 'completed' then
+      delete from public.loyalty_transactions where booking_id = v_booking.id and type in
+        ('completion_bonus','no_show_adjustment','no_show_penalty','no_show_adjustment_reversal','no_show_penalty_reversal');
+      update public.bookings set status='confirmed',completed_at=null where id=v_booking.id;
     end if;
     select coalesce(sum(points),0)::integer into v_total from public.loyalty_transactions where booking_id=v_booking.id;
     update public.bookings set no_show=true,no_show_reason=v_reason where id=v_booking.id returning * into v_booking;
@@ -357,6 +364,18 @@ begin
       values(v_booking.user_id,v_booking.id,'no_show_penalty',-public.app_setting_number('loyalty_no_show_penalty',20),'No-show penalty',p_actor_user_id) on conflict do nothing;
     insert into public.user_notifications(user_id,title,message,type,related_entity_type,related_entity_id)
       values(v_booking.user_id,'No-show recorded','A no-show was recorded: '||v_reason,'booking_no_show','booking',v_booking.id)
+      returning id into v_notification_id;
+  elsif p_action = 'undo_no_show' then
+    if v_booking.status <> 'confirmed' or not v_booking.no_show then
+      raise exception 'INVALID_STATE: This booking has no no-show to undo.' using errcode = 'check_violation';
+    end if;
+    -- The no-show was a mistake, so its ledger rows go too. That returns the
+    -- points and lets the booking be marked again. The audit log keeps the trail.
+    delete from public.loyalty_transactions
+      where booking_id = v_booking.id and type in ('no_show_adjustment','no_show_penalty');
+    update public.bookings set no_show=false,no_show_reason=null,strike_cleared_at=null where id=v_booking.id returning * into v_booking;
+    insert into public.user_notifications(user_id,title,message,type,related_entity_type,related_entity_id)
+      values(v_booking.user_id,'No-show removed','A no-show was removed from your account and your points were returned.','booking_no_show_undone','booking',v_booking.id)
       returning id into v_notification_id;
   elsif p_action = 'reschedule' then
     if v_booking.status <> 'confirmed' then raise exception 'INVALID_STATE: Only confirmed bookings can be rescheduled.' using errcode = 'check_violation'; end if;

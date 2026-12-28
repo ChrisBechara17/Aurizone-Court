@@ -4,6 +4,8 @@ import { Booking } from '@/models';
 // Account standing & booking policy (the "anti-loyalty" / fairness layer).
 //
 //  • No-shows earn a "black dot"; MAX_STRIKES dots disables the account.
+//  • An admin can unban the player, which clears the dots but keeps the history.
+//  • Admins never collect strikes. Mirrors account_strikes() on the server.
 //  • Bookings can't be cancelled within CANCEL_CUTOFF_HOURS of the start time.
 //
 // All of this is derived from the bookings list so it stays consistent with the
@@ -19,9 +21,11 @@ export interface AccountStanding {
   disabled: boolean;
 }
 
-/** Black dots = no-show bookings that weren't cancelled. 3 = disabled. */
-export function computeStanding(bookings: Booking[]): AccountStanding {
-  const strikes = bookings.filter((b) => b.noShow && b.status !== 'cancelled').length;
+/** Black dots = no-shows that weren't cancelled or cleared by an unban. 3 = disabled. */
+export function computeStanding(bookings: Booking[], isAdmin = false): AccountStanding {
+  const strikes = isAdmin
+    ? 0
+    : bookings.filter((b) => b.noShow && b.status !== 'cancelled' && !b.strikeClearedAt).length;
   return { strikes, maxStrikes: MAX_STRIKES, disabled: strikes >= MAX_STRIKES };
 }
 

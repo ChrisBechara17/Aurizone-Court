@@ -124,11 +124,26 @@ Before risky SQL changes, use `BACKUP_RECOVERY.md` to export and verify a backup
       disables peak pricing.
 
 25. `booking-limits.sql`
-    - Caps how many upcoming court bookings a player can hold (default 6) and how
+    - Caps how many upcoming court bookings a player can hold (default 2) and how
       far ahead they can book (default 30 days). Admin-owned bookings are exempt.
     - Change the limits in `app_settings` (`max_active_bookings_per_player`,
       `booking_horizon_days`). It does not touch pricing, so it can run after
       `peak-pricing.sql`; for existing projects just run it once.
+
+26. `account-standing.sql`
+    - Adds `strike_cleared_at`, `account_strikes()` (admins are exempt) and the
+      unban RPC. On an existing project run it before re-running
+      `harden-security.sql` and `post-lockdown-integrity.sql`.
+
+27. `auto-complete-sessions.sql`
+    - Completes sessions 24 hours after they end and pays the completion bonus.
+      Uses an hourly `pg_cron` job. Only sessions that end after the first run
+      count (`app_config.auto_complete_from`).
+
+28. `access-hardening-2026-12.sql` (run last)
+    - Makes `court_occupancy` read-only, removes the rule that let players read
+      every booking, and drops unused API permissions. Re-run it after any file
+      that recreates the view or re-applies `policies.sql`.
 
 ## After Existing Project Updates
 

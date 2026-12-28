@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, CheckCircle2, ChevronRight, UserX, X } from 'lucide-react-native';
+import { ArrowLeft, CheckCircle2, ChevronRight, RotateCcw, UserX, X } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
@@ -14,6 +14,7 @@ import { COLORS } from '@/constants/colors';
 import { useAppStore } from '@/store/useAppStore';
 import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
 import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
+import { confirmAction } from '@/utils/confirmAction';
 import { fmtDateLong, fmtTime, formatDuration, isPeakStart, parseISO, venueCalendarDate, venueDateKey, venueDateKeyForInstant, venueTimeForInstant } from '@/utils/dateUtils';
 
 /**
@@ -30,6 +31,7 @@ export default function AdminBookingScreen() {
   const cancelBooking = useAppStore((s) => s.cancelBooking);
   const markBookingCompleted = useAppStore((s) => s.markBookingCompleted);
   const markBookingNoShow = useAppStore((s) => s.markBookingNoShow);
+  const undoBookingNoShow = useAppStore((s) => s.undoBookingNoShow);
   const rescheduleBooking = useAppStore((s) => s.rescheduleBooking);
   const [cancelReason, setCancelReason] = useState('');
   const [noShowReason, setNoShowReason] = useState('');
@@ -100,6 +102,21 @@ export default function AdminBookingScreen() {
     { text: 'Not Yet', style: 'cancel' },
     { text: 'Mark Completed', onPress: () => void runComplete() },
   ]);
+
+  const runUndoNoShow = async () => {
+    if (submitting) return;
+    setActionErr(null);
+    setSubmitting(true);
+    const res = await undoBookingNoShow(booking.id).finally(() => setSubmitting(false));
+    if (!res.ok) setActionErr(res.error ?? 'Could not undo the no-show.');
+  };
+  const onUndoNoShow = () => confirmAction(
+    'Undo no-show?',
+    'This removes the strike and returns the points. The customer will be notified.',
+    'Undo No-show',
+    () => void runUndoNoShow(),
+    false,
+  );
 
   const runNoShow = async (reason: string) => {
     if (submitting) return;
@@ -247,20 +264,35 @@ export default function AdminBookingScreen() {
                         disabled={submitting || booking.status === 'completed'}
                         onPress={onComplete}
                       />
-                      <TextInput
-                        value={noShowReason}
-                        onChangeText={setNoShowReason}
-                        placeholder="No-show reason"
-                        placeholderTextColor={COLORS.textFaint}
-                        style={actionInputStyle()}
-                      />
-                      <ActionButton
-                        label="Mark No-show"
-                        color={COLORS.danger}
-                        icon={<UserX size={16} color={COLORS.danger} />}
-                        disabled={submitting || booking.status !== 'confirmed' || !!booking.noShow}
-                        onPress={onNoShow}
-                      />
+                      {booking.noShow ? (
+                        <ActionButton
+                          label="Undo No-show"
+                          color={ADMIN}
+                          icon={<RotateCcw size={16} color={ADMIN} />}
+                          disabled={submitting || booking.status !== 'confirmed'}
+                          onPress={onUndoNoShow}
+                        />
+                      ) : (
+                        <>
+                          <TextInput
+                            value={noShowReason}
+                            onChangeText={setNoShowReason}
+                            placeholder="No-show reason"
+                            placeholderTextColor={COLORS.textFaint}
+                            style={actionInputStyle()}
+                          />
+                          <ActionButton
+                            label="Mark No-show"
+                            color={COLORS.danger}
+                            icon={<UserX size={16} color={COLORS.danger} />}
+                            disabled={submitting}
+                            onPress={onNoShow}
+                          />
+                        </>
+                      )}
+                      <Text style={{ color: COLORS.textFaint, fontSize: 12 }}>
+                        Sessions complete on their own a day after they end. If the customer didn’t come, mark a no-show.
+                      </Text>
                     </>
                   ) : (
                     <Text style={{ color: COLORS.textFaint, fontSize: 12 }}>Completion and no-show actions unlock after the start time.</Text>

@@ -125,9 +125,9 @@ export default function BookScreen() {
   if (!applyingRequest && time !== null && daySlots.length > 0 && !daySlots.includes(time)) setTime(daySlots[0]);
   const selectedTime = time === null || daySlots.includes(time) ? time : daySlots[0] ?? null;
 
-  // Booking policy: only disabled accounts (3+ no-shows) are blocked. Users may
-  // hold any number of upcoming bookings.
-  const standing = computeStanding(myBookings);
+  // Booking policy: disabled accounts (3+ no-shows) are blocked here. The server
+  // enforces the cap on upcoming bookings (see supabase/booking-limits.sql).
+  const standing = computeStanding(myBookings, user?.isAdmin);
   const blockReason = standing.disabled
     ? 'Your account is disabled after 3 no-shows. Please contact the front desk.'
     : null;

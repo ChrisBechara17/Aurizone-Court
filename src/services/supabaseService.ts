@@ -112,6 +112,7 @@ function toBooking(r: any): Booking {
     isFreeReward: r.is_free_reward,
     ballMachine: r.ball_machine,
     noShow: r.no_show,
+    strikeClearedAt: r.strike_cleared_at ?? null,
     notificationId: r.notification_id,
     createdAt: r.created_at,
     cancelledAt: r.cancelled_at,
@@ -514,6 +515,16 @@ export const supabaseService = {
       warnMissingUpgrade(error, 'operations-upgrades.sql');
       throw error;
     }
+  },
+
+  /** Admin: remove a no-show recorded by mistake. The server returns the points. */
+  async undoNoShow(id: string): Promise<void> {
+    await invokeSecure('admin-bookings', { action: 'undo_no_show', bookingId: id });
+  },
+
+  /** Admin: unban a player by clearing their strikes. No-shows stay in the history. */
+  async restoreAccount(userId: string): Promise<void> {
+    await invokeSecure('admin-bookings', { action: 'account_restore', userId });
   },
 
   // Audit logs ---------------------------------------------------------------

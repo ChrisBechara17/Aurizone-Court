@@ -54,6 +54,7 @@ export const COURT_RULES: CourtRule[] = [
   { id: 'r9', title: 'No food inside the court', content: 'Food is not allowed on the playing surface. Water bottles are fine.' },
   { id: 'r10', title: 'Admin may cancel', content: 'Management may cancel bookings if needed for maintenance or events.' },
   { id: 'r11', title: 'Weather / outdoor policy', content: 'Outdoor sessions may be rescheduled in case of adverse weather. (Policy placeholder.)' },
+  { id: 'r12', title: 'Maximum 2 upcoming bookings', content: "You can hold up to 2 upcoming court bookings at a time. Once one ends or is cancelled, you can book another. Coaching sessions don't count." },
 ];
 
 export const MEMBERSHIPS: MembershipPackage[] = [
