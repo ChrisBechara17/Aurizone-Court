@@ -4,8 +4,10 @@ import { ArrowLeft, CalendarCheck, Check, Gift, Lock, Star, Zap } from 'lucide-r
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { COLORS } from '@/constants/colors';
+import { fmtDate } from '@/utils/dateUtils';
 import { bookHref } from '@/utils/freeSlots';
 import { useAppStore } from '@/store/useAppStore';
 import { computeLoyalty, computeLoyaltyFromTransactions, GOOD_BOOKINGS_PER_FREE, TIERS } from '@/utils/loyalty';
@@ -26,8 +28,8 @@ export default function LoyaltyScreen() {
     : computeLoyalty(myBookings, loyaltySettings);
 
   const earnRules = [
-    { icon: <CalendarCheck size={18} color={COLORS.neon} />, text: `Your first booking starts with ${loyaltySettings.firstBookingBonus} points.` },
-    { icon: <Zap size={18} color={COLORS.basketball} />, text: `After that, earn ${loyaltySettings.pointsPerBooking} points per booking plus ${loyaltySettings.completionBonus} when you show up and complete it.` },
+    { icon: <CalendarCheck size={18} color={COLORS.neon} />, text: `Your first booking earns ${loyaltySettings.firstBookingBonus} points, later ones ${loyaltySettings.pointsPerBooking}.` },
+    { icon: <Zap size={18} color={COLORS.basketball} />, text: `About a day after each session you play, ${loyaltySettings.completionBonus} more points are added automatically.` },
     { icon: <Gift size={18} color={COLORS.success} />, text: `Complete ${GOOD_BOOKINGS_PER_FREE} sessions and your next court booking is free.` },
     { icon: <Star size={18} color={COLORS.warning} />, text: `No-shows subtract ${loyaltySettings.noShowPenalty} points. Climb tiers to unlock perks and rewards.` },
   ];
@@ -36,7 +38,7 @@ export default function LoyaltyScreen() {
     <ScreenContainer>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 18 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))} hitSlop={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <View
               style={{
                 width: 42,
@@ -54,6 +56,8 @@ export default function LoyaltyScreen() {
           </Pressable>
           <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900' }}>Rewards</Text>
         </View>
+
+        <RefreshNotice />
 
         <Animated.View entering={FadeInDown.duration(400)}>
           <LoyaltyCard loyalty={loyalty} />
@@ -158,7 +162,7 @@ export default function LoyaltyScreen() {
           <GlassCard>
             {myTransactions.length === 0 ? (
               <Text style={{ color: COLORS.textMuted, fontSize: 13 }}>
-                Point transactions will appear here after the loyalty ledger upgrade is run.
+                No points yet. Book a session to start earning.
               </Text>
             ) : (
               <View style={{ gap: 12 }}>
@@ -167,7 +171,7 @@ export default function LoyaltyScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 13 }}>{tx.description}</Text>
                       <Text style={{ color: COLORS.textFaint, fontSize: 11 }}>
-                        {new Date(tx.createdAt).toLocaleDateString()}
+                        {fmtDate(tx.createdAt)}
                       </Text>
                     </View>
                     <Text style={{ color: tx.points >= 0 ? COLORS.success : COLORS.danger, fontWeight: '900', fontSize: 14 }}>

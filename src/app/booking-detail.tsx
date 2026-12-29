@@ -1,9 +1,12 @@
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Phone } from 'lucide-react-native';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
+import { STATUS_LABELS } from '@/components/StatusBadge';
+import { formatMoney } from '@/utils/money';
+import { callNumber } from '@/utils/openLink';
 import { BookingCard } from '@/components/BookingCard';
 import { COLORS, sportLabel } from '@/constants/colors';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
@@ -37,8 +40,7 @@ export default function BookingDetailScreen() {
     && !booking.noShow
     && new Date(booking.startTime).getTime() > now;
   const fullyFree = booking.isFreeReward && booking.totalPrice === 0;
-  const total = fullyFree ? 'Free reward' : `$${booking.totalPrice}`;
-  const phoneDigits = supportPhone.replace(/[^\d+]/g, '');
+  const total = fullyFree ? 'Free' : formatMoney(booking.totalPrice);
 
   const rows = [
     { label: 'Booking ID', value: booking.id },
@@ -51,7 +53,7 @@ export default function BookingDetailScreen() {
     ...(booking.bookingType === 'coach' ? [{ label: 'Coach', value: coach?.name ?? 'Coach' }] : []),
     ...(booking.ballMachine ? [{ label: 'Ball machine', value: 'Included' }] : []),
     ...(booking.isFreeReward ? [{ label: 'Reward', value: 'Free session used' }] : []),
-    { label: 'Status', value: bookingDisplayState(booking).replace('_', ' ') },
+    { label: 'Status', value: STATUS_LABELS[bookingDisplayState(booking)] },
     ...(booking.cancelReason ? [{ label: 'Cancellation reason', value: booking.cancelReason }] : []),
     ...(booking.noShowReason ? [{ label: 'No-show reason', value: booking.noShowReason }] : []),
   ];
@@ -60,7 +62,7 @@ export default function BookingDetailScreen() {
     <ScreenContainer>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, gap: 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/bookings'))} hitSlop={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/bookings'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <View
               style={{
                 width: 42,
@@ -77,7 +79,7 @@ export default function BookingDetailScreen() {
             </View>
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.text, fontSize: 24, fontWeight: '900' }}>Booking Receipt</Text>
+            <Text style={{ color: COLORS.text, fontSize: 24, fontWeight: '900' }}>Booking details</Text>
             <Text style={{ color: COLORS.textMuted, fontSize: 13 }}>Your court record</Text>
           </View>
         </View>
@@ -104,7 +106,7 @@ export default function BookingDetailScreen() {
 
         {active ? (
           <Pressable
-            onPress={() => void Linking.openURL(`tel:${phoneDigits}`)}
+            onPress={() => callNumber(supportPhone)}
             style={({ pressed }) => ({
               opacity: pressed ? 0.85 : 1,
               borderRadius: 16,
@@ -119,7 +121,7 @@ export default function BookingDetailScreen() {
             })}
           >
             <Phone size={18} color={COLORS.neon} />
-            <Text style={{ color: COLORS.neon, fontWeight: '900', fontSize: 15 }}>Call front desk: {supportPhone}</Text>
+            <Text style={{ color: COLORS.neon, fontWeight: '900', fontSize: 15 }}>Call the venue: {supportPhone}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

@@ -66,6 +66,10 @@ as $$
 begin
   if auth.role() = 'authenticated' then
     new.is_admin := false;
+    new.created_at := now();
+    new.name := coalesce(nullif(left(btrim(new.name), 100), ''), 'Player');
+    -- The contact address is the signed-in one, never another person's.
+    new.phone_or_email := left(coalesce(nullif(auth.jwt() ->> 'email', ''), new.phone_or_email), 254);
   end if;
   return new;
 end;

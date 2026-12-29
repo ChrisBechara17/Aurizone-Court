@@ -24,3 +24,9 @@ phone-screen.png
 # The Firebase Android client config is intentionally untracked by Git but is
 # required in the EAS build archive referenced by app.json.
 !google-services.json
+
+# Private notes and local agent worktrees
+HANDOFF.md
+QA_REPORT.md
+expo-go-qr.png
+.claude/worktrees/

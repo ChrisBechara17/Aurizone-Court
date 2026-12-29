@@ -4,7 +4,8 @@ import { bookingDisplayState, bookingHasStarted } from '@/utils/bookingLifecycle
 
 /** Does this booking bring in money? Shared by Today and the revenue report. */
 export const countsAsRevenue = (b: Booking): boolean =>
-  !b.isFreeReward && !b.noShow && b.status !== 'cancelled';
+  // A free session can still include a paid ball machine.
+  !(b.isFreeReward && b.totalPrice === 0) && !b.noShow && b.status !== 'cancelled';
 
 export type TodayItem =
   | { kind: 'booking'; id: string; startTime: string; endTime: string; booking: Booking }

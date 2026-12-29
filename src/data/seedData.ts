@@ -48,7 +48,7 @@ export const COURT_RULES: CourtRule[] = [
   { id: 'r3', title: 'Basketball blocks tennis', content: 'A basketball booking blocks tennis during the same time slot.' },
   { id: 'r4', title: 'Tennis blocks basketball', content: 'A tennis booking blocks basketball during the same time slot.' },
   { id: 'r5', title: 'Arrive early', content: 'Please arrive 10 minutes before your slot to warm up and start on time.' },
-  { id: 'r6', title: 'Cancel if you can’t attend', content: 'Cancel your booking in advance so the slot can be freed for other players.' },
+  { id: 'r6', title: 'Can’t make it? Call us', content: 'You can’t cancel in the app. Call the venue as early as you can so someone else can play.' },
   { id: 'r7', title: 'Respect court timing', content: 'Vacate the court promptly at the end of your slot.' },
   { id: 'r8', title: 'Proper shoes required', content: 'Non-marking court shoes are required at all times.' },
   { id: 'r9', title: 'No food inside the court', content: 'Food is not allowed on the playing surface. Water bottles are fine.' },

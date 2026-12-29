@@ -166,7 +166,7 @@ insert into public.court_rules (title, content, sort_order) values
   ('Basketball blocks tennis', 'A basketball booking blocks tennis during the same time slot.', 3),
   ('Tennis blocks basketball', 'A tennis booking blocks basketball during the same time slot.', 4),
   ('Arrive early', 'Please arrive 10 minutes before your slot to warm up and start on time.', 5),
-  ('Cancel if you can''t attend', 'Cancel your booking in advance so the slot can be freed for other players.', 6),
+  ('Can''t make it? Call us', 'You can''t cancel in the app. Call the venue as early as you can so someone else can play.', 6),
   ('Respect court timing', 'Vacate the court promptly at the end of your slot.', 7),
   ('Proper shoes required', 'Non-marking court shoes are required at all times.', 8),
   ('No food inside the court', 'Food is not allowed on the playing surface. Water bottles are fine.', 9),

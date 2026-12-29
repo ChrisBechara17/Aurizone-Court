@@ -48,7 +48,7 @@ describe('summarizeToday', () => {
         booking(at('15:00'), { totalPrice: 40 }),
         booking(at('16:00'), { totalPrice: 30, status: 'cancelled' }),
         booking(at('10:00'), { totalPrice: 30, noShow: true }),
-        booking(at('17:00'), { totalPrice: 15, isFreeReward: true }),
+        booking(at('17:00'), { totalPrice: 0, isFreeReward: true }),
       ],
       [],
       today,

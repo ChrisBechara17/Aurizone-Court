@@ -50,29 +50,18 @@ const PLACEHOLDER_COURT: Court = {
   isActive: true,
 };
 
-/** Resolve `p`, or `fallback` if it doesn't settle within `ms`. React Native's
- *  fetch has no timeout, so a black-holing network could otherwise hang forever. */
-function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(fallback), ms);
-    p.then(
-      (v) => {
-        clearTimeout(t);
-        resolve(v);
-      },
-      () => {
-        clearTimeout(t);
-        resolve(fallback);
-      },
-    );
-  });
-}
+/** How long the splash waits before saying the connection is the problem. */
+const SLOW_START_MS = 8000;
 
 type ActionResult = { ok: boolean; error?: string; message?: string; createdCount?: number; skippedCount?: number };
 type SignUpActionResult = ActionResult & { needsVerification?: boolean };
 
 interface AppState {
   hydrated: boolean;
+  /** Startup could not reach the server yet, so the splash offers a retry. */
+  startTrouble: boolean;
+  /** A startup sign-in check is running. */
+  startChecking: boolean;
   onboarded: boolean;
   user: User | null;
   court: Court;
@@ -100,6 +89,8 @@ interface AppState {
   theme: ThemeName;
 
   hydrate: () => Promise<void>;
+  /** Find out who is signed in. Safe to call again until it succeeds. */
+  startSession: () => Promise<void>;
   refresh: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<SignUpActionResult>;
@@ -158,13 +149,45 @@ interface AppState {
   addRule: (input: { title: string; content: string }) => Promise<ActionResult>;
   updateRule: (id: string, input: { title: string; content: string }) => Promise<ActionResult>;
   removeRule: (id: string) => Promise<ActionResult>;
-  reorderRule: (id: string, dir: 'up' | 'down') => Promise<void>;
+  reorderRule: (id: string, dir: 'up' | 'down') => Promise<ActionResult>;
 }
 
 export const useAppStore = create<AppState>((set, get) => {
   let dataRevision = 0;
   let reconciliationScheduled = false;
   let registeringPush = false;
+  let registerPushAgain = false;
+  let refreshStarted = 0;
+  let refreshApplied = 0;
+  /** The profile could not be read at sign-in, so admin rights are not known yet. */
+  let profilePending = false;
+
+  const clearSession = () => {
+    profilePending = false;
+    set({
+      user: null,
+      bookings: [],
+      occupancy: [],
+      users: [],
+      notifications: [],
+      loyaltyTransactions: [],
+      auditLogs: [],
+      securityEvents: [],
+      refreshError: null,
+      pushStatus: { ...getPushSupportStatus(), token: null },
+    });
+  };
+
+  const loadProfile = async (): Promise<User | null> => {
+    const state = await authService.loadSession();
+    profilePending = state.status === 'unreachable';
+    if (state.status === 'signedIn') return state.user;
+    return state.status === 'unreachable' ? state.fallbackUser : null;
+  };
+
+  /** Someone else took the slot. Edge Functions and Postgres name it differently. */
+  const isSlotTaken = (e: any) => e?.code === 'BOOKING_CONFLICT' || e?.code === '23P01';
+
   /** Schedule reminders for new bookings and persist their notification ids. */
   const attachReminders = async (created: Booking[]): Promise<Booking[]> => {
     if (secureWritesEnabled) return created;
@@ -261,6 +284,8 @@ export const useAppStore = create<AppState>((set, get) => {
 
   return {
     hydrated: false,
+    startTrouble: false,
+    startChecking: false,
     onboarded: false,
     user: null,
     court: PLACEHOLDER_COURT,
@@ -289,18 +314,37 @@ export const useAppStore = create<AppState>((set, get) => {
 
     hydrate: async () => {
       configureNotifications();
+      authService.watchSignOut(() => {
+        if (get().user) clearSession();
+      });
       if (secureWritesEnabled) void cancelAllReminders();
-      // A5: bound the auth read (a network profile query) and load shared data
-      // in the background, so the splash can never hang forever on a black-holing
-      // network. Local settings come from AsyncStorage and resolve immediately.
-      const [user, onboarded, remindersEnabled, theme] = await Promise.all([
-        withTimeout(authService.getCurrentUser(), 8000, null),
+      // Local settings come from AsyncStorage and resolve immediately.
+      const [onboarded, remindersEnabled, theme] = await Promise.all([
         storageService.getOnboarded(),
         storageService.getRemindersEnabled(),
         storageService.getTheme(),
       ]);
       applyThemePalette(theme);
-      set({ user, onboarded, remindersEnabled, theme, hydrated: true, pushStatus: { ...getPushSupportStatus(), token: null } });
+      set({ onboarded, remindersEnabled, theme, pushStatus: { ...getPushSupportStatus(), token: null } });
+      await get().startSession();
+    },
+
+    startSession: async () => {
+      if (get().hydrated || get().startChecking) return;
+      set({ startChecking: true });
+      // A slow answer still counts: the splash explains the wait, and the app
+      // opens as soon as the answer arrives. No answer never means signed out.
+      const slow = setTimeout(() => set({ startTrouble: true }), SLOW_START_MS);
+      const state = await authService
+        .loadSession()
+        .catch(() => ({ status: 'unreachable', fallbackUser: null }) as const);
+      clearTimeout(slow);
+      if (state.status === 'unreachable') {
+        set({ startTrouble: true, startChecking: false });
+        return;
+      }
+      const user = state.status === 'signedIn' ? state.user : null;
+      set({ user, hydrated: true, startTrouble: false, startChecking: false });
       if (user) void get().registerPushToken();
       // Fire-and-forget: the UI is already usable; data streams in when it lands.
       void get().refresh();
@@ -309,6 +353,13 @@ export const useAppStore = create<AppState>((set, get) => {
     /** Load all shared data from Supabase. Resilient: one failing query does not
      *  discard the others (e.g. a missing view won't wipe the loaded court). */
     refresh: async () => {
+      // Signed-out visitors may not read anything, so there is nothing to load.
+      if (!get().user) return;
+      if (profilePending) {
+        const user = await loadProfile().catch(() => null);
+        if (user && user.id === get().user?.id && !profilePending) set({ user });
+      }
+      const sequence = ++refreshStarted;
       const refreshDataRevision = dataRevision;
       const refreshUserId = get().user?.id ?? null;
       const isAdmin = !!get().user?.isAdmin;
@@ -360,6 +411,9 @@ export const useAppStore = create<AppState>((set, get) => {
       // A detached refresh may outlive logout/account switching. Never let a
       // previous session repopulate the next account's private state.
       if ((get().user?.id ?? null) !== refreshUserId) return;
+      // A slow older refresh must not overwrite a newer one.
+      if (sequence < refreshApplied) return;
+      refreshApplied = sequence;
       if (dataRevision === refreshDataRevision) {
         set(patch);
       } else if (!reconciliationScheduled) {
@@ -383,7 +437,7 @@ export const useAppStore = create<AppState>((set, get) => {
       // and session are established later by confirmSignup.
       if (res.needsVerification) return { ok: true, needsVerification: true };
 
-      const user = await authService.getCurrentUser();
+      const user = await loadProfile();
       if (user) {
         set({ user });
         void get().registerPushToken();
@@ -397,7 +451,7 @@ export const useAppStore = create<AppState>((set, get) => {
       if (!verified.ok) return verified;
       const profile = await authService.ensureProfile(name, email);
       if (!profile.ok) return profile;
-      const user = await authService.getCurrentUser();
+      const user = await loadProfile();
       set({ user });
       void get().registerPushToken();
       await get().refresh();
@@ -407,7 +461,7 @@ export const useAppStore = create<AppState>((set, get) => {
     login: async (email, password) => {
       const res = await authService.signIn(email, password);
       if (!res.ok) return res;
-      const user = await authService.getCurrentUser();
+      const user = await loadProfile();
       set({ user });
       void get().registerPushToken();
       await get().refresh();
@@ -417,7 +471,10 @@ export const useAppStore = create<AppState>((set, get) => {
     resetPassword: async (email) => authService.resetPassword(email),
 
     registerPushToken: async () => {
-      if (registeringPush) return;
+      if (registeringPush) {
+        registerPushAgain = true;
+        return;
+      }
       const user = get().user;
       const base = getPushSupportStatus();
       if (!user) {
@@ -470,6 +527,10 @@ export const useAppStore = create<AppState>((set, get) => {
         });
       } finally {
         registeringPush = false;
+        if (registerPushAgain) {
+          registerPushAgain = false;
+          void get().registerPushToken();
+        }
       }
     },
 
@@ -508,32 +569,14 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       await storageService.clearPushRegistration();
       await authService.signOut();
-      set({
-        user: null,
-        bookings: [],
-        occupancy: [],
-        users: [],
-        notifications: [],
-        loyaltyTransactions: [],
-        auditLogs: [],
-        pushStatus: { ...getPushSupportStatus(), token: null },
-      });
+      clearSession();
     },
 
     deleteAccount: async () => {
       await cancelAllReminders();
       const res = await authService.deleteAccount();
       if (!res.ok) return res;
-      set({
-        user: null,
-        bookings: [],
-        occupancy: [],
-        users: [],
-        notifications: [],
-        loyaltyTransactions: [],
-        auditLogs: [],
-        pushStatus: { ...getPushSupportStatus(), token: null },
-      });
+      clearSession();
       return { ok: true };
     },
 
@@ -551,7 +594,7 @@ export const useAppStore = create<AppState>((set, get) => {
           ok: false,
           created: [],
           blocked: [],
-          error: hours.isClosed ? 'The court is closed that day.' : 'This session is outside operating hours.',
+          error: hours.isClosed ? 'The court is closed that day.' : 'That time is outside opening hours.',
         };
       }
 
@@ -577,10 +620,10 @@ export const useAppStore = create<AppState>((set, get) => {
         saved = await supabaseService.insertBookings(result.created);
       } catch (e: any) {
         // B4: half-court side race — another booker grabbed our side between the
-        // occupancy read and our insert (Postgres 23P01). Refresh occupancy and
+        // occupancy read and our insert (a slot conflict). Refresh occupancy and
         // retry once; createCourtBooking will pick the still-free side.
         const isHalf = !!input.halfCourt && input.sportType === 'basketball' && !input.repeatWeekly;
-        if (e?.code === '23P01' && isHalf) {
+        if (isSlotTaken(e) && isHalf) {
           await get().refresh();
           const retry = build();
           if (retry.created.length === 0) return retry;
@@ -594,7 +637,7 @@ export const useAppStore = create<AppState>((set, get) => {
           // Any other overlap rejection (e.g. a full-court slot someone else just
           // took) means our occupancy snapshot is stale — refresh so the grid
           // stops showing the taken slot as free.
-          if (e?.code === '23P01') void get().refresh();
+          if (isSlotTaken(e)) void get().refresh();
           return { ok: false, created: [], blocked: result.blocked, error: e?.message ?? 'Could not save booking.' };
         }
       }
@@ -1161,6 +1204,11 @@ export const useAppStore = create<AppState>((set, get) => {
       const startIso = start.toISOString();
       const endIso = end.toISOString();
 
+      if (end.getTime() <= Date.now()) return { ok: false, error: 'That time has already passed.' };
+      if (get().courtBlocks.some((b) => intervalsOverlap(startIso, endIso, b.startTime, b.endTime))) {
+        return { ok: false, error: 'Part of that time is already blocked.' };
+      }
+
       const clash = bookings.some(
         (b) =>
           b.status === 'confirmed' &&
@@ -1262,7 +1310,8 @@ export const useAppStore = create<AppState>((set, get) => {
         return { ok: false, error: e?.message ?? 'Could not remove this coach.' };
       }
       dataRevision += 1;
-      set({ coaches: get().coaches.filter((c) => c.id !== id) });
+      // Kept as inactive so past sessions still show the coach's name.
+      set({ coaches: get().coaches.map((c) => (c.id === id ? { ...c, isActive: false } : c)) });
       await audit('coach.remove', 'coach', id, 'Removed coach.');
       return { ok: true };
     },
@@ -1315,26 +1364,30 @@ export const useAppStore = create<AppState>((set, get) => {
       const sorted = [...get().courtRules].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
       const idx = sorted.findIndex((r) => r.id === id);
       const target = dir === 'up' ? idx - 1 : idx + 1;
-      if (idx < 0 || target < 0 || target >= sorted.length) return;
-      const a = sorted[idx];
-      const b = sorted[target];
-      const ao = a.sortOrder ?? idx;
-      const bo = b.sortOrder ?? target;
+      if (idx < 0 || target < 0 || target >= sorted.length) return { ok: true };
+      // Reuse the current numbers when they are distinct; otherwise renumber.
+      const current = sorted.map((r) => r.sortOrder ?? 0);
+      const slots = new Set(current).size === current.length ? current : current.map((_, i) => i + 1);
+      const moved = [...sorted];
+      [moved[idx], moved[target]] = [moved[target], moved[idx]];
+      const changes = moved
+        .map((rule, i) => ({ id: rule.id, sortOrder: slots[i], before: rule.sortOrder }))
+        .filter((c) => c.sortOrder !== c.before);
       try {
-        await Promise.all([
-          supabaseService.updateCourtRule(a.id, { sortOrder: bo }),
-          supabaseService.updateCourtRule(b.id, { sortOrder: ao }),
-        ]);
+        for (const c of changes) await supabaseService.updateCourtRule(c.id, { sortOrder: c.sortOrder });
       } catch {
-        return;
+        void get().refresh(); // show whatever order the server ended up with
+        return { ok: false, error: 'Could not move that rule. Try again.' };
       }
       dataRevision += 1;
       set({
-        courtRules: get().courtRules.map((r) =>
-          r.id === a.id ? { ...r, sortOrder: bo } : r.id === b.id ? { ...r, sortOrder: ao } : r,
-        ),
+        courtRules: get().courtRules.map((r) => {
+          const change = changes.find((c) => c.id === r.id);
+          return change ? { ...r, sortOrder: change.sortOrder } : r;
+        }),
       });
       await audit('rule.reorder', 'court_rule', id, `Moved rule ${dir}.`);
+      return { ok: true };
     },
   };
 });

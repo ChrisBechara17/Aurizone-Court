@@ -1,4 +1,4 @@
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Calendar, Clock, MapPin, Phone, Repeat, Rocket, User as UserIcon, UserX, X } from 'lucide-react-native';
 import { Booking } from '@/models';
 import { COLORS, sportAccent, sportLabel } from '@/constants/colors';
@@ -6,6 +6,8 @@ import { fmtDate, fmtTime, formatDuration } from '@/utils/dateUtils';
 import { hasStarted } from '@/utils/accountStanding';
 import { GlassCard } from './GlassCard';
 import { StatusBadge } from './StatusBadge';
+import { formatMoney } from '@/utils/money';
+import { callNumber } from '@/utils/openLink';
 import { useAppStore } from '@/store/useAppStore';
 import { bookingDisplayState } from '@/utils/bookingLifecycle';
 
@@ -54,29 +56,7 @@ export function BookingCard({ booking, onCancel, cancelNote, onToggleNoShow, can
           </View>
           <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>{sportLabel(booking.sportType)}</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {booking.noShow ? (
-            // U5: theme-aware danger pill — the old black-on-near-black was
-            // invisible in light theme.
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-                paddingHorizontal: 9,
-                paddingVertical: 4,
-                borderRadius: 999,
-                backgroundColor: `${COLORS.danger}22`,
-                borderWidth: 1,
-                borderColor: `${COLORS.danger}55`,
-              }}
-            >
-              <View style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: COLORS.danger }} />
-              <Text style={{ color: COLORS.danger, fontWeight: '800', fontSize: 11 }}>No-show</Text>
-            </View>
-          ) : null}
-          <StatusBadge status={displayState} />
-        </View>
+        <StatusBadge status={displayState} />
       </View>
 
       <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 17, marginTop: 10 }}>
@@ -126,12 +106,12 @@ export function BookingCard({ booking, onCancel, cancelNote, onToggleNoShow, can
       >
         {booking.isFreeReward && booking.totalPrice === 0 ? (
           <Text style={{ color: COLORS.success, fontWeight: '800', fontSize: 16 }}>
-            Free 🎁
+            Free
             <Text style={{ color: COLORS.textFaint, fontWeight: '500', fontSize: 12 }}> · reward</Text>
           </Text>
         ) : (
           <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 16 }}>
-            ${booking.totalPrice}
+            {formatMoney(booking.totalPrice)}
             <Text style={{ color: COLORS.textFaint, fontWeight: '500', fontSize: 12 }}> total</Text>
           </Text>
         )}
@@ -145,6 +125,7 @@ export function BookingCard({ booking, onCancel, cancelNote, onToggleNoShow, can
                 gap: 6,
                 paddingHorizontal: 14,
                 paddingVertical: 9,
+                minHeight: 44,
                 borderRadius: 12,
                 overflow: 'hidden',
                 // U5: theme-aware — a hardcoded black button hid its dark text in
@@ -170,6 +151,7 @@ export function BookingCard({ booking, onCancel, cancelNote, onToggleNoShow, can
                 gap: 6,
                 paddingHorizontal: 14,
                 paddingVertical: 9,
+                minHeight: 44,
                 borderRadius: 12,
                 overflow: 'hidden',
                 backgroundColor: pressed ? `${COLORS.danger}3d` : `${COLORS.danger}24`,
@@ -181,13 +163,14 @@ export function BookingCard({ booking, onCancel, cancelNote, onToggleNoShow, can
           ) : booking.status === 'confirmed' && cancelContactPhone ? (
             // Users can't self-cancel — direct them to call the front desk.
             <Pressable
-              onPress={() => void Linking.openURL(`tel:${cancelContactPhone.replace(/[^\d+]/g, '')}`)}
+              onPress={() => callNumber(cancelContactPhone)}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 6,
                 paddingHorizontal: 14,
                 paddingVertical: 9,
+                minHeight: 44,
                 borderRadius: 12,
                 overflow: 'hidden',
                 backgroundColor: pressed ? `${COLORS.neon}3d` : `${COLORS.neon}1f`,

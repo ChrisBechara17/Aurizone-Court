@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { NO_CONNECTION } from '@/utils/friendlyError';
 
 export type SecureFunctionName =
   | 'booking-create'
@@ -29,7 +30,13 @@ export async function invokeSecure<T>(name: SecureFunctionName, body: unknown): 
       let message = error.message;
       let code = 'EDGE_FUNCTION_ERROR';
       let retryAfter: number | undefined;
-      const response = (error as any).context as Response | undefined;
+      // For a request that never got an answer, context is the raw error instead.
+      const context = (error as any).context;
+      const response = typeof context?.clone === 'function' ? (context as Response) : undefined;
+      if (!response) {
+        message = NO_CONNECTION;
+        code = 'NO_CONNECTION';
+      }
       try {
         const responsePayload = response ? await response.clone().json() : null;
         if (responsePayload?.error) message = responsePayload.error;

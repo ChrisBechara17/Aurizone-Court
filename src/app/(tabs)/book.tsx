@@ -35,6 +35,9 @@ import { ALLOWED_DURATIONS, courtRate } from '@/constants/prices';
 import { availableHalfSide, hasCourtConflict } from '@/utils/conflictUtils';
 import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty';
 import { computeStanding } from '@/utils/accountStanding';
+import { useDayRollover } from '@/hooks/useDayRollover';
+import { RefreshNotice } from '@/components/RefreshNotice';
+import { formatMoney } from '@/utils/money';
 import { useBottomNavigationMetrics } from '@/hooks/useBottomNavigationMetrics';
 
 export default function BookScreen() {
@@ -53,6 +56,7 @@ export default function BookScreen() {
   const loyaltySettings = useAppStore((s) => s.loyaltySettings);
   const loyaltyTransactions = useAppStore((s) => s.loyaltyTransactions);
   const operatingHours = useAppStore((s) => s.operatingHours);
+  const supportPhone = useAppStore((s) => s.supportPhone);
 
   // Primary sport is tennis; basketball only when explicitly requested.
   const initialSport: SportType = params.sport === 'basketball' ? 'basketball' : 'tennis';
@@ -61,6 +65,7 @@ export default function BookScreen() {
   const [date, setDate] = useState<Date>(() => venueCalendarDateFromParam(params.date));
   // Null after a booking goes through: nothing is chosen until the player picks.
   const [time, setTime] = useState<string | null>(params.time ?? '18:00');
+  useDayRollover(date, setDate, true);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [duration, setDuration] = useState<number>(() => durationFromParam(params.duration) ?? 1);
   const [useFree, setUseFree] = useState(false);
@@ -129,7 +134,7 @@ export default function BookScreen() {
   // enforces the cap on upcoming bookings (see supabase/booking-limits.sql).
   const standing = computeStanding(myBookings, user?.isAdmin);
   const blockReason = standing.disabled
-    ? 'Your account is disabled after 3 no-shows. Please contact the front desk.'
+    ? `Your account is blocked after 3 no-shows. Call the venue on ${supportPhone}.`
     : null;
 
   const accent = sportAccent(sport);
@@ -173,14 +178,14 @@ export default function BookScreen() {
   const onConfirm = async () => {
     if (inFlight.current) return;
     setError(null);
-    if (!selectedTime || !start) return setError('No future start times remain today. Choose another date.');
+    if (!selectedTime || !start) return setError('No times left today. Pick another day.');
     // Policy checks only surface when the user actually tries to book.
     if (blockReason) {
       setError(blockReason);
       return;
     }
     if (!fitsVenueOperatingWindow(date, selectedTime, duration, dayHours)) {
-      setError(dayHours.isClosed ? 'The court is closed that day.' : 'This session would run outside operating hours.');
+      setError(dayHours.isClosed ? 'The court is closed that day.' : 'That time is outside opening hours.');
       return;
     }
     // B1: no booking a slot that has already started/passed (the server rejects
@@ -206,7 +211,7 @@ export default function BookScreen() {
         halfCourt: half,
       });
       if (!res.ok && res.created.length === 0) {
-        setError(res.error ?? 'This slot is unavailable.');
+        setError(res.error ?? 'That time is taken. Pick another.');
         return;
       }
       // Clear the choice, or the page would warn that the time is taken, by you.
@@ -225,6 +230,8 @@ export default function BookScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: barHeight + bookingBarHeight + 24, gap: 18 }} showsVerticalScrollIndicator={false}>
         <Text style={{ color: COLORS.text, fontSize: 26, fontWeight: '900', paddingHorizontal: 20 }}>Book the Court</Text>
 
+        <RefreshNotice inset={20} />
+
         {/* Sport */}
         <View style={{ gap: 12, paddingHorizontal: 20 }}>
           <SportModeCard sport="tennis" selected={sport === 'tennis'} onPress={() => setSport('tennis')} />
@@ -237,7 +244,8 @@ export default function BookScreen() {
             <Label text="Date" />
             <Pressable
               onPress={() => router.push('/availability')}
-              hitSlop={8}
+              hitSlop={14}
+              accessibilityRole="button"
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
             >
               <CalendarRange size={15} color={accent} />
@@ -251,9 +259,9 @@ export default function BookScreen() {
         <View style={{ gap: 10, paddingHorizontal: 20 }}>
           <Label text="Start time" />
           {dayHours.isClosed ? (
-            <ErrorBanner message="The court is closed on this day." />
+            <ErrorBanner message="The court is closed that day." />
           ) : daySlots.length === 0 ? (
-            <ErrorBanner message="No future start times remain today. Choose another date." />
+            <ErrorBanner message="No times left today. Pick another day." />
           ) : (
             <TimeSlotPicker value={time} onChange={setTime} accent={accent} unavailable={unavailable} slots={daySlots} />
           )}
@@ -285,11 +293,11 @@ export default function BookScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Half court 🏀</Text>
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                    Share the court — another group can book the other half · ${courtRate(pricing, 'basketball', true, peak)}/hr
+                    Share the court — another group can book the other half · {formatMoney(courtRate(pricing, 'basketball', true, peak))}/hr
                   </Text>
                 </View>
               </View>
-              <Toggle value={halfCourt} onValueChange={setHalfCourt} activeColor={COLORS.basketball} />
+              <Toggle label="Half court" value={halfCourt} onValueChange={setHalfCourt} activeColor={COLORS.basketball} />
             </View>
           </GlassCard>
         ) : null}
@@ -301,13 +309,13 @@ export default function BookScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <Rocket size={20} color={COLORS.tennis} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Ball Machine 🎾</Text>
+                  <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Ball machine 🎾</Text>
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                    Automatic ball launcher · +${pricing.ballMachineRate}/hr
+                    Automatic ball launcher · +{formatMoney(pricing.ballMachineRate)}/hr
                   </Text>
                 </View>
               </View>
-              <Toggle value={ballMachine} onValueChange={setBallMachine} activeColor={COLORS.tennis} />
+              <Toggle label="Ball machine" value={ballMachine} onValueChange={setBallMachine} activeColor={COLORS.tennis} />
             </View>
           </GlassCard>
         ) : null}
@@ -319,13 +327,14 @@ export default function BookScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <Gift size={20} color={COLORS.success} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Use a free session 🎁</Text>
+                  <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Use a free session</Text>
                   <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
                     {loyalty.availableFree} reward{loyalty.availableFree > 1 ? 's' : ''} available
                   </Text>
                 </View>
               </View>
               <Toggle
+                label="Use a free session"
                 value={isFree}
                 onValueChange={setUseFree}
                 disabled={!freeRedeemable}
@@ -347,13 +356,13 @@ export default function BookScreen() {
             { label: 'End time', value: fmtTime(end) },
             { label: 'Duration', value: formatDuration(duration) },
             { label: 'Rate', value: peak ? 'Peak (from 4 PM)' : 'Off-peak', highlight: peak },
-            { label: 'Price per hour', value: `$${price}` },
+            { label: 'Price per hour', value: formatMoney(price) },
             ...(machineActive
-              ? [{ label: 'Ball machine', value: `+$${pricing.ballMachineRate}/hr`, highlight: true }]
+              ? [{ label: 'Ball machine', value: `+${formatMoney(pricing.ballMachineRate)}/hr`, highlight: true }]
               : []),
-            ...(isFree ? [{ label: 'Reward applied', value: 'Free court 🎁', highlight: true }] : []),
+            ...(isFree ? [{ label: 'Reward applied', value: 'Free court', highlight: true }] : []),
           ]}
-          total={isFree && total === 0 ? 'FREE 🎁' : `$${total}`}
+          total={isFree && total === 0 ? 'Free' : formatMoney(total)}
         /> : null}
 
         </View>
@@ -363,7 +372,7 @@ export default function BookScreen() {
         bottom={barHeight}
         title={start ? `${fmtDate(start)} · ${fmtTime(start)}` : 'Pick a time'}
         detail={!start ? 'Choose when you want to play' : timeTaken ? 'Not available, pick another time' : `${sportLabel(sport)} · ${formatDuration(duration)}`}
-        total={start && !timeTaken ? (isFree && total === 0 ? 'Free' : `$${total}`) : null}
+        total={start && !timeTaken ? (isFree && total === 0 ? 'Free' : formatMoney(total)) : null}
         accent={accent}
         error={error}
         loading={submitting}
@@ -376,9 +385,9 @@ export default function BookScreen() {
       <ConfirmationModal
         visible={!!result}
         accent={accent}
-        title="Booking Confirmed!"
+        title="Booking confirmed!"
         message="Your Main Court slot is locked in. See you on court!"
-        confirmLabel="View My Bookings"
+        confirmLabel="See my bookings"
         onClose={() => {
           setResult(null);
           router.push('/(tabs)/bookings');

@@ -6,7 +6,6 @@ export type RequestContext = {
   admin: SupabaseClient;
   user: User;
   profile: { id: string; is_admin: boolean };
-  aal: string;
   networkHash: string;
 };
 
@@ -54,14 +53,10 @@ export async function authorize(req: Request, requireAdmin = false): Promise<Req
     .from('users').select('id,is_admin').eq('id', authData.user.id).single();
   if (profileError || !profile) throw Object.assign(new Error('User profile not found.'), { status: 403, code: 'PROFILE_REQUIRED' });
 
-  const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-  const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
-  const aal = String(payload.aal ?? 'aal1');
   if (requireAdmin && !profile.is_admin) throw Object.assign(new Error('Admin access required.'), { status: 403, code: 'ADMIN_REQUIRED' });
-  if (requireAdmin && aal !== 'aal2') throw Object.assign(new Error('Admin MFA verification required.'), { status: 403, code: 'MFA_REQUIRED' });
 
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
-  return { admin, user: authData.user, profile, aal, networkHash: await sha256(forwarded + env('SECURITY_HASH_SALT')) };
+  return { admin, user: authData.user, profile, networkHash: await sha256(forwarded + env('SECURITY_HASH_SALT')) };
 }
 
 export async function limit(ctx: RequestContext, action: string, count: number, seconds: number): Promise<void> {
@@ -82,12 +77,21 @@ export async function limit(ctx: RequestContext, action: string, count: number, 
   }
 }
 
+/** Repeated refusals inside ten minutes are logged once, so nobody can flood the table. */
+async function alreadyLogged(ctx: RequestContext, action: string, outcome: string): Promise<boolean> {
+  const since = new Date(Date.now() - 600_000).toISOString();
+  const { data } = await ctx.admin.from('security_events').select('id')
+    .eq('actor_user_id', ctx.user.id).eq('action', action).eq('outcome', outcome).gte('created_at', since).limit(1);
+  return !!data?.length;
+}
+
 export async function securityEvent(
   ctx: RequestContext,
   action: string,
   outcome: 'denied' | 'rate_limited' | 'invalid_payload' | 'authorization_failed',
   metadata: Record<string, unknown> = {},
 ) {
+  if (await alreadyLogged(ctx, action, outcome)) return;
   await ctx.admin.from('security_events').insert({
     actor_user_id: ctx.user.id,
     action,
@@ -97,11 +101,26 @@ export async function securityEvent(
   });
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function parse<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
-  const raw = await req.json().catch(() => null);
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+    throw Object.assign(new Error('The request was too large.'), { status: 413, code: 'PAYLOAD_TOO_LARGE' });
+  }
+  const text = await req.text().catch(() => '');
+  if (text.length > MAX_BODY_BYTES) {
+    throw Object.assign(new Error('The request was too large.'), { status: 413, code: 'PAYLOAD_TOO_LARGE' });
+  }
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    // Fails validation below.
+  }
   const result = schema.safeParse(raw);
-  if (!result.success) throw Object.assign(new Error('Invalid request payload.'), {
-    status: 400, code: 'INVALID_PAYLOAD', details: result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+  if (!result.success) throw Object.assign(new Error('Some of the details are missing or too long. Check them and try again.'), {
+    status: 400, code: 'INVALID_PAYLOAD', // Messages can repeat what the client sent, so keep them short.
+    details: result.error.issues.slice(0, 5).map((i) => ({ path: i.path.join('.').slice(0, 100), message: i.message.slice(0, 200) })),
   });
   return result.data;
 }
@@ -109,28 +128,28 @@ export async function parse<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
 // Stable application error codes raised by secure RPCs. Public text comes only
 // from this allowlist; SQL text and unexpected database errors stay server-side.
 const PUBLIC_RPC_ERRORS: Record<string, { status: number; message: string }> = {
-  ACCOUNT_DISABLED: { status: 403, message: 'This account is disabled.' },
+  ACCOUNT_DISABLED: { status: 403, message: 'Your account is blocked after 3 no-shows. Please call the venue.' },
   ADMIN_REQUIRED: { status: 403, message: 'Admin access is required.' },
   AUTH_REQUIRED: { status: 401, message: 'Authentication is required.' },
-  BOOKING_CONFLICT: { status: 409, message: 'That time was just booked. Please choose another available slot.' },
-  BOOKING_LIMIT_REACHED: { status: 409, message: 'You already have the maximum number of upcoming bookings. Please wait until one has finished, or contact the front desk.' },
+  BOOKING_CONFLICT: { status: 409, message: 'That time is taken. Pick another.' },
+  BOOKING_LIMIT_REACHED: { status: 409, message: 'You already have the most upcoming bookings allowed. You can book again after one ends, or call the venue to cancel one.' },
   BOOKING_TOO_FAR_AHEAD: { status: 400, message: 'That date is too far ahead. Please choose a date closer to today.' },
   BOOKING_IMMUTABLE: { status: 403, message: 'Booking details can only be changed through supported booking actions.' },
   CANCELLATION_CUTOFF: { status: 409, message: 'Bookings cannot be cancelled within 3 hours of the start time.' },
   COURT_BLOCKED: { status: 409, message: 'The court is blocked during this time.' },
-  COURT_CLOSED: { status: 400, message: 'The court is closed on the selected day.' },
+  COURT_CLOSED: { status: 400, message: 'The court is closed that day.' },
   DUPLICATE: { status: 409, message: 'This action was already applied.' },
   INVALID_ACTION: { status: 400, message: 'That action is not supported.' },
   INVALID_COURT_HALF: { status: 400, message: 'The selected court half is invalid.' },
   INVALID_DURATION: { status: 400, message: 'Duration must be between 30 minutes and 3 hours and match the selected times.' },
   INVALID_BLOCK_DURATION: { status: 400, message: 'Court blocks must be between 30 minutes and 24 hours.' },
   INVALID_OPERATING_HOURS: { status: 400, message: 'Operating hours must contain each weekday once, with closing later than opening.' },
-  INVALID_PAYLOAD: { status: 400, message: 'The request was invalid.' },
+  INVALID_PAYLOAD: { status: 400, message: 'Some of the details are missing or too long. Check them and try again.' },
   INVALID_REFERENCE: { status: 400, message: 'The request referenced something that no longer exists.' },
   INVALID_STATE: { status: 409, message: 'This item changed and the action can no longer be applied.' },
   NOT_FOUND: { status: 404, message: 'The requested item was not found.' },
   NOTIFICATION_OWNERSHIP: { status: 403, message: 'You cannot modify another user\'s notification.' },
-  OUTSIDE_OPERATING_HOURS: { status: 400, message: 'That time is outside operating hours.' },
+  OUTSIDE_OPERATING_HOURS: { status: 400, message: 'That time is outside opening hours.' },
   OWNERSHIP_MISMATCH: { status: 403, message: 'You cannot modify another user\'s booking.' },
   PAST_START: { status: 400, message: 'Bookings must start in the future.' },
   PROFILE_REQUIRED: { status: 403, message: 'A user profile is required.' },
@@ -147,7 +166,7 @@ const PUBLIC_RPC_ERRORS: Record<string, { status: number; message: string }> = {
 export function rpcError(error: { message?: string; code?: string } | null): never {
   const sqlstate = error?.code ?? '';
   if (sqlstate === '23P01') {
-    throw Object.assign(new Error('That time was just booked. Please choose another available slot.'), { status: 409, code: 'BOOKING_CONFLICT' });
+    throw Object.assign(new Error('That time is taken. Pick another.'), { status: 409, code: 'BOOKING_CONFLICT' });
   }
   if (sqlstate === '23505') {
     const duplicate = PUBLIC_RPC_ERRORS.DUPLICATE;

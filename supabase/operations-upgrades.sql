@@ -149,12 +149,12 @@ declare
   base_points integer;
 begin
   if new.status <> 'cancelled' and coalesce(new.no_show, false) = false then
+    -- No-shows count too: the first-booking bonus is paid once.
     select count(*) into prior_good
     from public.bookings b
     where b.user_id = new.user_id
       and b.id <> new.id
-      and b.status <> 'cancelled'
-      and coalesce(b.no_show, false) = false;
+      and b.status <> 'cancelled';
 
     base_points := case
       when prior_good = 0 then public.app_setting_number('loyalty_first_booking_bonus', 50)

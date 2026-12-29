@@ -13,6 +13,7 @@ import Animated, {
   withTiming,
   FadeInDown,
 } from 'react-native-reanimated';
+import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { APP_GRADIENT, COLORS } from '@/constants/colors';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
 
@@ -29,6 +30,7 @@ const WORDMARK_FONT = { fontSize: 40, fontWeight: '900', fontStyle: 'italic', le
 // Timeline (ms): mark lands → row opens into the lockup → tagline → route away.
 const OPEN_AT = 700;
 const ROUTE_AT = 2500;
+const AUTO_RETRY_MS = 5000;
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -36,6 +38,17 @@ export default function SplashScreen() {
   const hydrated = useAppStore((s) => s.hydrated);
   const onboarded = useAppStore((s) => s.onboarded);
   const user = useAppStore((s) => s.user);
+
+  const startTrouble = useAppStore((s) => s.startTrouble);
+  const startChecking = useAppStore((s) => s.startChecking);
+  const startSession = useAppStore((s) => s.startSession);
+
+  // Keep trying while the message is up, so the app opens once there is a signal.
+  useEffect(() => {
+    if (!startTrouble || startChecking) return;
+    const t = setTimeout(() => void startSession(), AUTO_RETRY_MS);
+    return () => clearTimeout(t);
+  }, [startTrouble, startChecking, startSession]);
 
   // Dark theme uses the real lockup image (white "Rize" would vanish on light
   // backgrounds, so light theme falls back to the themed text wordmark).
@@ -67,7 +80,19 @@ export default function SplashScreen() {
       </Text>
 
       <LinearGradient colors={APP_GRADIENT} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        {wordW !== null ? <LogoLockup key={isDark ? 'dark' : 'light'} wordW={wordW} image={isDark} /> : null}
+        {wordW !== null ? <LogoLockup key={isDark ? 'dark' : 'light'} wordW={wordW} image={isDark} trouble={startTrouble} /> : null}
+        {startTrouble ? (
+          <Animated.View
+            entering={FadeInDown.duration(300)}
+            style={{ position: 'absolute', bottom: Math.max(insets.bottom, 12) + 64, left: 24, right: 24 }}
+          >
+            <PrimaryGradientButton
+              label={startChecking ? 'Connecting…' : 'Try Again'}
+              disabled={startChecking}
+              onPress={() => void startSession()}
+            />
+          </Animated.View>
+        ) : null}
         <Animated.Text
           entering={FadeInDown.delay(OPEN_AT + 850).duration(500)}
           style={{
@@ -87,7 +112,7 @@ export default function SplashScreen() {
 }
 
 /** The 05 mark lands centered, then the row springs open into the full lockup. */
-function LogoLockup({ wordW, image }: { wordW: number; image: boolean }) {
+function LogoLockup({ wordW, image, trouble }: { wordW: number; image: boolean; trouble: boolean }) {
   // Shifting the row right by half of (wordmark + gap) puts the mark dead-center.
   const closedShift = (wordW + ROW_GAP) / 2;
 
@@ -166,11 +191,11 @@ function LogoLockup({ wordW, image }: { wordW: number; image: boolean }) {
           BOOK. PLAY. REPEAT.
         </Text>
         <Text
-          numberOfLines={1}
+          numberOfLines={trouble ? 3 : 1}
           maxFontSizeMultiplier={1.3}
-          style={{ width: STATUS_WIDTH, color: COLORS.textFaint, fontSize: 12, lineHeight: 18, textAlign: 'center' }}
+          style={{ width: STATUS_WIDTH, color: trouble ? COLORS.textMuted : COLORS.textFaint, fontSize: 12, lineHeight: 18, textAlign: 'center' }}
         >
-          Loading your court…
+          {trouble ? 'Your connection is slow or offline. Check it, and RizeON will open when it’s back.' : 'Loading your court…'}
         </Text>
       </Animated.View>
     </View>

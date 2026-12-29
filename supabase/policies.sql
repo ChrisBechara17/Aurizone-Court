@@ -62,6 +62,12 @@ begin
       using errcode = 'insufficient_privilege';
   end if;
 
+  -- Losing the only admin account would lock the venue out of the app.
+  if exists (select 1 from public.users where id = uid and is_admin) then
+    raise exception 'INVALID_STATE: Admin accounts cannot be deleted in the app.'
+      using errcode = 'check_violation';
+  end if;
+
   delete from auth.users where id = uid;
 end;
 $$;

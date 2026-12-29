@@ -2,7 +2,7 @@
 
 RizeON is a React Native application for booking and operating a shared sports
 court. Players can reserve basketball or tennis sessions, book coaches, track
-rewards, and receive booking notifications. Administrators get an MFA-protected
+rewards, and receive booking notifications. Administrators get a
 console for managing the venue, bookings, users, pricing, coaches, rules, and
 operational health.
 
@@ -47,7 +47,7 @@ RLS policies, and transactional RPCs remain authoritative.
 
 ### Admin console
 
-- TOTP MFA with an `aal2` requirement on every admin route
+- Admin role checked by the server on every admin request
 - Operational overview, schedules, bookings, and revenue summaries
 - Booking creation, rescheduling, cancellation, completion, and no-show actions
 - User roster, account history, and direct notifications
@@ -84,7 +84,7 @@ src/
     admin*.tsx              Admin console and focused admin workflows
   components/               Shared booking, navigation, form, and UI components
   constants/                Theme, pricing, venue, and admin defaults
-  hooks/                    Realtime, MFA, and navigation hooks
+  hooks/                    Realtime and navigation hooks
   models/                   Domain types
   services/                 Auth, Supabase, booking, notification, and storage APIs
   store/                    Central Zustand state and application actions

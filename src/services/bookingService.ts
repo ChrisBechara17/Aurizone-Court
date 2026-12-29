@@ -76,7 +76,7 @@ export function createCourtBooking(
       ok: false,
       created: [],
       blocked: [],
-      error: 'Your account is disabled after 3 no-shows. Please contact the front desk.',
+      error: 'Your account is blocked after 3 no-shows. Please call the venue.',
     };
   }
 

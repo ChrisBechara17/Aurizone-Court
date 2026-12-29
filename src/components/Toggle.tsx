@@ -8,6 +8,8 @@ interface Props {
   /** Track color when on. */
   activeColor?: string;
   disabled?: boolean;
+  /** Read out by screen readers. */
+  label?: string;
 }
 
 const TRACK_W = 48;
@@ -19,7 +21,7 @@ const PAD = 3;
  * Smooth iOS-style switch. Built on Pressable (not RN's Switch) specifically so
  * there's NO Android ripple halo around it — the thumb just slides.
  */
-export function Toggle({ value, onValueChange, activeColor = COLORS.neon, disabled }: Props) {
+export function Toggle({ value, onValueChange, activeColor = COLORS.neon, disabled, label }: Props) {
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: withTiming(value ? TRACK_W - THUMB - PAD * 2 : 0, { duration: 160 }) }],
   }));
@@ -29,13 +31,16 @@ export function Toggle({ value, onValueChange, activeColor = COLORS.neon, disabl
       onPress={() => !disabled && onValueChange(!value)}
       disabled={disabled}
       hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
       style={{
         width: TRACK_W,
         height: TRACK_H,
         borderRadius: 999,
         padding: PAD,
         justifyContent: 'center',
-        backgroundColor: value ? activeColor : COLORS.cardBorder,
+        backgroundColor: value ? activeColor : COLORS.textFaint,
         opacity: disabled ? 0.5 : 1,
       }}
     >

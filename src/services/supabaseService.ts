@@ -866,14 +866,15 @@ export const supabaseService = {
   },
 
   async getTierPerks(): Promise<LoyaltyTierPerks> {
-    const { data } = await supabase.from('app_config').select('key, value').in('key', Object.values(TIER_PERK_KEYS));
+    const { data, error } = await supabase.from('app_config').select('key, value').in('key', Object.values(TIER_PERK_KEYS));
+    if (error) throw error;
     const rows = data ?? [];
     const read = (tier: LoyaltyTierKey) => {
       const raw = rows.find((r) => r.key === TIER_PERK_KEYS[tier])?.value;
-      const lines = typeof raw === 'string'
+      // An empty saved list means the admin removed the perks on purpose.
+      return typeof raw === 'string'
         ? raw.split('\n').map((line) => line.trim()).filter(Boolean)
-        : [];
-      return lines.length > 0 ? lines : DEFAULT_TIER_PERKS[tier];
+        : DEFAULT_TIER_PERKS[tier];
     };
     return {
       bronze: read('bronze'),

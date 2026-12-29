@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewInstance, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CalendarCheck, Repeat } from 'lucide-react-native';
+import { CalendarCheck, GraduationCap } from 'lucide-react-native';
 import { SportIcon } from '@/components/icons/SportIcon';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { COLORS } from '@/constants/colors';
@@ -37,10 +38,10 @@ export default function Onboarding() {
       body: 'Switch between Basketball Mode and Tennis Mode. Same court — the sport just sets the price.',
     },
     {
-      icon: (c: string) => <Repeat size={64} color={c} />,
+      icon: (c: string) => <GraduationCap size={64} color={c} />,
       accent: COLORS.coach,
-      title: 'Find coaches & repeat weekly',
-      body: 'Browse our private coaches and contact them directly, and set recurring weekly court bookings.',
+      title: 'Find a coach',
+      body: 'See our private coaches and call them to arrange a session.',
     },
   ];
 
@@ -48,6 +49,8 @@ export default function Onboarding() {
     await complete();
     router.replace('/auth');
   };
+
+  const insets = useSafeAreaInsets();
 
   const next = () => {
     if (index < SLIDES.length - 1) {
@@ -106,7 +109,7 @@ export default function Onboarding() {
           ))}
         </ScrollView>
 
-        <View style={{ paddingHorizontal: 24, paddingBottom: 32, gap: 24 }}>
+        <View style={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 8) + 24, gap: 24 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
             {SLIDES.map((_, i) => (
               <View

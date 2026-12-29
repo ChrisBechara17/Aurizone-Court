@@ -4,9 +4,9 @@ import { BookingDisplayState } from '@/utils/bookingLifecycle';
 
 // U1: build the label/color map at render time. Capturing COLORS at module load
 // froze the dark-theme values, so badges kept dark colors after a theme switch.
-const LABELS: Record<BookingDisplayState, string> = {
+export const STATUS_LABELS: Record<BookingDisplayState, string> = {
   confirmed: 'Confirmed',
-  awaiting_review: 'Awaiting review',
+  awaiting_review: 'Finished',
   cancelled: 'Cancelled',
   completed: 'Completed',
   no_show: 'No-show',
@@ -20,7 +20,7 @@ export function StatusBadge({ status }: { status: BookingDisplayState }) {
     completed: COLORS.neon,
     no_show: COLORS.danger,
   };
-  const label = LABELS[status];
+  const label = STATUS_LABELS[status];
   const color = colorFor[status];
   return (
     <View

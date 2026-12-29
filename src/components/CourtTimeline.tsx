@@ -186,8 +186,8 @@ export function CourtTimeline({ date, bookings, courtBlocks, coaches, openTime, 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: accent }} />
                 <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>
+                  {isHalf ? '½ ' : ''}
                   {sportLabel(b.sportType)}
-                  {isHalf ? ' ½' : ''}
                   {isCoach ? ` · ${coachName(b.coachId)}` : ''}
                 </Text>
                 {isCoach ? (

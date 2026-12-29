@@ -21,6 +21,8 @@ import { GlassCard } from '@/components/GlassCard';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { COLORS } from '@/constants/colors';
+import { PRIVACY_URL, SUPPORT_URL } from '@/constants/links';
+import { openLink } from '@/utils/openLink';
 import { useAppStore } from '@/store/useAppStore';
 
 interface FormValues {
@@ -88,7 +90,9 @@ export default function Auth() {
     setError(null);
 
     if (!values.email.includes('@')) return setError('Enter a valid email address.');
-    if (values.password.length < 6) return setError('Password must be at least 6 characters.');
+    // Only new passwords: older accounts may have a shorter one.
+    if (!values.password) return setError('Enter your password.');
+    if (mode === 'signup' && values.password.length < 8) return setError('Password must be at least 8 characters.');
     if (mode === 'signup' && values.name.trim().length < 2) return setError('Please enter your name.');
     if (mode === 'signup' && values.password !== values.confirmPassword) {
       return setError('Passwords do not match.');
@@ -164,7 +168,7 @@ export default function Auth() {
                 <Field label="Email" placeholder="you@email.com" control={control} name="email" keyboardType="email-address" />
                 <Field
                   label="Password"
-                  placeholder="At least 6 characters"
+                  placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
                   control={control}
                   name="password"
                   isPassword
@@ -217,6 +221,13 @@ export default function Auth() {
               </Text>
             </Text>
           </Pressable>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+            {[{ label: 'Privacy policy', url: PRIVACY_URL }, { label: 'Help', url: SUPPORT_URL }].map((l) => (
+              <Pressable key={l.url} onPress={() => openLink(l.url)} accessibilityRole="link" hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={{ color: COLORS.textMuted, fontSize: 13, textDecorationLine: 'underline' }}>{l.label}</Text>
+              </Pressable>
+            ))}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </ScreenContainer>

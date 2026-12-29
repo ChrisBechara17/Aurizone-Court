@@ -36,11 +36,9 @@ alter table public.security_rate_limits enable row level security;
 -- Mobile clients never insert security events or access limiter state. Edge
 -- Functions use the service role and therefore bypass these policies.
 drop policy if exists "aal2 admins read security events" on public.security_events;
-create policy "aal2 admins read security events" on public.security_events
-  for select using (
-    public.is_admin()
-    and coalesce((auth.jwt() ->> 'aal'), '') = 'aal2'
-  );
+drop policy if exists "admins read security events" on public.security_events;
+create policy "admins read security events" on public.security_events
+  for select using (public.is_admin());
 
 revoke all on public.security_events from anon, authenticated;
 grant select on public.security_events to authenticated;
@@ -111,6 +109,7 @@ declare v_count integer;
 begin
   delete from public.security_rate_limits where updated_at < now() - interval '30 days';
   get diagnostics v_count = row_count;
+  delete from public.security_events where created_at < now() - interval '90 days';
   return v_count;
 end;
 $$;
@@ -199,7 +198,7 @@ security definer
 set search_path = pg_catalog, public
 as $$
   update public.bookings
-  set notification_id = p_notification_id
+  set notification_id = left(p_notification_id, 200)
   where id = p_booking_id and user_id = auth.uid();
 $$;
 
