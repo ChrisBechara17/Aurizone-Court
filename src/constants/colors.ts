@@ -66,7 +66,7 @@ const DARK: Palette = {
 
   text: '#f5f7ff',
   textMuted: '#9aa3c7',
-  textFaint: '#5d6488',
+  textFaint: '#8389ad',
 
   basketball: '#ff7a18',
   basketballSoft: 'rgba(255,122,24,0.16)',
@@ -102,19 +102,19 @@ const LIGHT: Palette = {
 
   text: '#12163a',
   textMuted: '#565d82',
-  textFaint: '#98a0c0',
+  textFaint: '#636a8f',
 
-  basketball: '#ef6a10',
+  basketball: '#b34d07',
   basketballSoft: 'rgba(239,106,16,0.14)',
-  tennis: '#12b866',
+  tennis: '#0a7a43',
   tennisSoft: 'rgba(18,184,102,0.14)',
   coach: '#6a5aff',
   coachSoft: 'rgba(106,90,255,0.14)',
-  neon: '#0aa5c9',
+  neon: '#06718a',
 
-  success: '#12b866',
-  danger: '#f0384f',
-  warning: '#d99a00',
+  success: '#0a7a43',
+  danger: '#c4213a',
+  warning: '#8a6100',
 
   navBg: '#eef1fb',
   tabBar: '#ffffff',
@@ -137,6 +137,16 @@ export function applyThemePalette(name: ThemeName): void {
   const p = PALETTES[name];
   Object.assign(COLORS, p);
   APP_GRADIENT = [...p.gradient];
+}
+
+/** Black or white, whichever reads better on a solid accent. */
+export function onAccent(hex: string): string {
+  const channel = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  return luminance > 0.18 ? '#05060f' : '#ffffff';
 }
 
 // Per-sport accent helpers (read the live palette).

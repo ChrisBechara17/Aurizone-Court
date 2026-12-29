@@ -7,19 +7,15 @@ import { ScreenContainer } from '@/components/ScreenContainer';
 import { UserRosterList } from '@/components/admin/UserRosterList';
 import { COLORS } from '@/constants/colors';
 import { useAppStore } from '@/store/useAppStore';
-import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
-import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
 
 export default function AdminUsersScreen() {
   const ADMIN = COLORS.warning; // read live so it follows the active theme
   const router = useRouter();
   const user = useAppStore((s) => s.user);
   const roster = useAppStore((s) => s.users);
-  const mfaState = useRequireAdminMfa();
   const [search, setSearch] = useState('');
 
   if (!user?.isAdmin) return <Redirect href="/(tabs)/profile" />;
-  if (mfaState !== 'verified') return <AdminMfaGateLoading />;
 
   return (
     <ScreenContainer>
@@ -29,7 +25,7 @@ export default function AdminUsersScreen() {
       />
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin'))} hitSlop={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <View
               style={{
                 width: 42,

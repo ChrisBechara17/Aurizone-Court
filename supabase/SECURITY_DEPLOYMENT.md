@@ -48,7 +48,8 @@ supabase functions deploy device-token
 ```
 
 JWT verification remains enabled. The functions additionally resolve the Auth
-user and profile themselves. Admin functions require an `aal2` JWT.
+user and profile themselves. Admin functions also require
+`users.is_admin`.
 
 ## 5. Enable secure writes in a development build
 
@@ -56,10 +57,8 @@ Set `EXPO_PUBLIC_SECURE_WRITES=true`, restart Metro with a cleared cache, and us
 a development build rather than Expo Go for the final push test. Test every
 booking, admin, notification, coach, rule, pricing, and device-token action.
 
-Admin accounts are routed through TOTP enrollment/challenge before the console.
-For a lost authenticator, use Supabase Dashboard > Authentication > Users to
-remove the admin's TOTP factor, then enroll a new factor at next sign-in. Limit
-dashboard access to the smallest possible set of trusted operators.
+Admin accounts sign in with email and password only, so give each one a strong,
+unique password and never share it. Limit dashboard access to the smallest possible set of trusted operators.
 
 ## 6. Lock down legacy writes
 

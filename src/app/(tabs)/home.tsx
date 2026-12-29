@@ -16,6 +16,7 @@ import { ScreenContainer } from '@/components/ScreenContainer';
 import { MenuRow } from '@/components/MenuRow';
 import { NextFreeCard } from '@/components/NextFreeCard';
 import { BookingCard } from '@/components/BookingCard';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { COLORS } from '@/constants/colors';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
@@ -109,12 +110,14 @@ export default function HomeScreen() {
           </View>
         </Animated.View>
 
+        <RefreshNotice inset={20} />
+
         {/* Admin banner (admins only) */}
         {user?.isAdmin ? (
           <Animated.View entering={FadeInDown.delay(40).duration(400)} style={{ paddingHorizontal: 20 }}>
-            <Pressable onPress={() => router.push('/admin-mfa')} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+            <Pressable onPress={() => router.push('/admin')} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.99 : 1 }] })}>
               <LinearGradient
-                colors={[COLORS.warning, '#ff9d2f']}
+                colors={['#ffce4f', '#ff9d2f']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -165,7 +168,7 @@ export default function HomeScreen() {
 
         {/* Links */}
         <Animated.View entering={FadeInDown.delay(200).duration(400)} style={{ gap: 12, paddingHorizontal: 20 }}>
-          <MenuRow Icon={CalendarRange} color={COLORS.neon} label="Court Schedule" sub="See what's free this week" onPress={() => router.push('/availability')} />
+          <MenuRow Icon={CalendarRange} color={COLORS.neon} label="Court Schedule" sub="Free times for the next 2 weeks" onPress={() => router.push('/availability')} />
           <MenuRow Icon={GraduationCap} color={COLORS.coach} label="Coaches" sub="Private sessions" onPress={() => router.push('/coaches')} />
           <MenuRow Icon={BookOpen} color={COLORS.tennis} label="Court Rules" sub="Good to know before you play" onPress={() => router.push('/rules')} />
         </Animated.View>

@@ -1,10 +1,14 @@
 import { Booking, LoyaltySettings, LoyaltyTierPerks, LoyaltyTransaction } from '@/models';
+import { COLORS } from '@/constants/colors';
 
 // ---------------------------------------------------------------------------
 // RizeON Rewards calculations used to present the server-backed loyalty state.
 // Booking-history calculations remain as an offline fallback when the ledger
 // has not loaded yet.
 // ---------------------------------------------------------------------------
+
+/** The bright tier colours vanish on the light theme, so it gets darker ones. */
+const themed = (dark: string, light: string) => (COLORS.statusBar === 'dark' ? light : dark);
 
 export interface LoyaltyTier {
   key: 'bronze' | 'silver' | 'gold' | 'platinum';
@@ -19,28 +23,36 @@ export const TIERS: LoyaltyTier[] = [
     key: 'bronze',
     name: 'Bronze',
     min: 0,
-    color: '#cd7f32',
+    get color() {
+      return themed('#cd7f32', '#8a5520');
+    },
     perks: ['Earn points on every booking', 'Birthday surprise session'],
   },
   {
     key: 'silver',
     name: 'Silver',
     min: 200,
-    color: '#c8d0e0',
+    get color() {
+      return themed('#c8d0e0', '#5b6478');
+    },
     perks: ['Everything in Bronze', '5% off display prices', 'Early access to new slots'],
   },
   {
     key: 'gold',
     name: 'Gold',
     min: 500,
-    color: '#ffd24a',
+    get color() {
+      return themed('#ffd24a', '#8a6500');
+    },
     perks: ['Everything in Silver', '1 free coaching add-on / month', 'Priority Main Court booking'],
   },
   {
     key: 'platinum',
     name: 'Platinum',
     min: 1000,
-    color: '#7ad7ff',
+    get color() {
+      return themed('#7ad7ff', '#1b6f93');
+    },
     perks: ['Everything in Gold', 'Free monthly court hour', 'Dedicated concierge booking'],
   },
 ];

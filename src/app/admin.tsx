@@ -1,5 +1,5 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, BackHandler, Pressable, ScrollView, StyleProp, Text, TextInput, TextStyle, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, ScrollViewInstance, StyleProp, Text, TextInput, TextStyle, View } from 'react-native';
 import { Redirect, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { Activity, ArrowDown, ArrowUp, Ban, Clock, Download, DollarSign, Gift, GraduationCap, Pencil, Phone, Plus, RefreshCw, ScrollText, ShieldCheck, Trash2, UserPlus } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -18,6 +18,10 @@ import { AdminMoreList, MoreSection } from '@/components/admin/AdminMoreList';
 import { AdminTabBar } from '@/components/admin/AdminTabBar';
 import { AdminToday } from '@/components/admin/AdminToday';
 import { ADMIN_ROOTS, AdminView, rootOf, titleOf } from '@/components/admin/adminViews';
+import { describeAudit } from '@/utils/auditLabels';
+import { formatMoney } from '@/utils/money';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useDayRollover } from '@/hooks/useDayRollover';
 import { useBottomNavigationMetrics } from '@/hooks/useBottomNavigationMetrics';
 import { UserRosterList } from '@/components/admin/UserRosterList';
 import { COLORS, sportLabel } from '@/constants/colors';
@@ -47,8 +51,6 @@ import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty'
 import { computeStanding } from '@/utils/accountStanding';
 import { shareCsv } from '@/utils/csvExport';
 import { bookingsFor } from '@/utils/adminUsers';
-import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
-import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
 import { secureWritesEnabled } from '@/services/secureFunctionService';
 import { bookingDisplayState } from '@/utils/bookingLifecycle';
 import { countsAsRevenue, summarizeToday, todayStatus } from '@/utils/adminToday';
@@ -106,7 +108,8 @@ export default function AdminScreen() {
   const addCourtBlock = useAppStore((s) => s.addCourtBlock);
   const removeCourtBlock = useAppStore((s) => s.removeCourtBlock);
   const bookCoachSession = useAppStore((s) => s.bookCoachSession);
-  const coaches = useAppStore((s) => s.coaches);
+  const allCoaches = useAppStore((s) => s.coaches); // removed ones still name past sessions
+  const coaches = useMemo(() => allCoaches.filter((c) => c.isActive), [allCoaches]);
   const addCoach = useAppStore((s) => s.addCoach);
   const updateCoach = useAppStore((s) => s.updateCoach);
   const removeCoach = useAppStore((s) => s.removeCoach);
@@ -143,7 +146,6 @@ export default function AdminScreen() {
   const [blocking, setBlocking] = useState(false);
   const [bookingCoach, setBookingCoach] = useState(false);
   const [savingAction, setSavingAction] = useState<SaveAction | null>(null);
-  const mfaState = useRequireAdminMfa();
 
   // Coaching-session booking (admin books a coach into the selected slot).
   const [cbCoachId, setCbCoachId] = useState<string | null>(null);
@@ -177,6 +179,12 @@ export default function AdminScreen() {
 
   // Bookings day filter
   const [bookingsDay, setBookingsDay] = useState<Date>(venueToday());
+  useDayRollover(bookingsDay, setBookingsDay);
+  useDayRollover(scheduleWeek, setScheduleWeek);
+  useDayRollover(date, setDate, true);
+  const keyboardInset = useKeyboardInset();
+  const scroller = useRef<ScrollViewInstance>(null);
+  const scrollToForm = () => scroller.current?.scrollTo({ y: 0, animated: true });
 
   // Coach form (add / edit)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -256,6 +264,16 @@ export default function AdminScreen() {
     setRContent(rule.content);
     setRuleErr(null);
     setRuleOk(null);
+    scrollToForm();
+  };
+
+  const onMoveRule = async (id: string, dir: 'up' | 'down') => {
+    setRuleErr(null);
+    const res = await reorderRule(id, dir);
+    if (!res.ok) {
+      setRuleErr(res.error ?? 'Could not move that rule.');
+      scrollToForm();
+    }
   };
 
   const onSaveRule = async () => {
@@ -283,8 +301,7 @@ export default function AdminScreen() {
     setPTennisPeak(String(pricing.tennisPeak));
     setPMachine(String(pricing.ballMachineRate));
   };
-  const seedRewards = () => {
-    setPLoyaltyBooking(String(loyaltySettings.pointsPerBooking));
+  const seedPerks = () => {
     setPTierPerks({
       bronze: tierPerks.bronze.join('\n'),
       silver: tierPerks.silver.join('\n'),
@@ -301,18 +318,24 @@ export default function AdminScreen() {
     setPrevPricingSig(pricingSig);
     seedPrices();
   }
+  // Compared by value: a refresh brings new objects and must not wipe typing.
   const [prevPoints, setPrevPoints] = useState(loyaltySettings.pointsPerBooking);
-  const [prevTierPerks, setPrevTierPerks] = useState(tierPerks);
-  if (loyaltySettings.pointsPerBooking !== prevPoints || tierPerks !== prevTierPerks) {
+  if (loyaltySettings.pointsPerBooking !== prevPoints) {
     setPrevPoints(loyaltySettings.pointsPerBooking);
-    setPrevTierPerks(tierPerks);
-    seedRewards();
+    setPLoyaltyBooking(String(loyaltySettings.pointsPerBooking));
+  }
+  const perksSig = JSON.stringify(tierPerks);
+  const [prevPerksSig, setPrevPerksSig] = useState(perksSig);
+  if (perksSig !== prevPerksSig) {
+    setPrevPerksSig(perksSig);
+    seedPerks();
   }
 
   // Re-seed the hours draft when the stored value changes (adjust during render).
-  const [prevOperatingHours, setPrevOperatingHours] = useState(operatingHours);
-  if (operatingHours !== prevOperatingHours) {
-    setPrevOperatingHours(operatingHours);
+  const hoursSig = JSON.stringify(operatingHours);
+  const [prevHoursSig, setPrevHoursSig] = useState(hoursSig);
+  if (hoursSig !== prevHoursSig) {
+    setPrevHoursSig(hoursSig);
     setHoursDraft(operatingHours);
   }
 
@@ -412,6 +435,7 @@ export default function AdminScreen() {
     setCPhone(coach.phone);
     setCoachError(null);
     setCoachOk(null);
+    scrollToForm();
   };
 
   const onSaveCoach = async () => {
@@ -446,6 +470,8 @@ export default function AdminScreen() {
         const start = tryCombineDateAndTime(date, slot);
         if (!start) return true;
         const end = calculateEndTime(start, slotDuration);
+        // eslint-disable-next-line react-hooks/purity -- current-time read to hide past times; re-reads as inputs change
+        if (start.getTime() <= Date.now()) return true;
         return hasCourtConflict(
           { startTime: start.toISOString(), endTime: end.toISOString(), usesMainCourt: true },
           occupancy,
@@ -537,7 +563,6 @@ export default function AdminScreen() {
   // useMemos above would change the hook count when isAdmin flips while the
   // screen is mounted, violating the Rules of Hooks and crashing the app.
   if (!user?.isAdmin) return <Redirect href="/(tabs)/profile" />;
-  if (mfaState !== 'verified') return <AdminMfaGateLoading />;
 
   const upcomingCount = bookings.filter(
     // eslint-disable-next-line react-hooks/purity -- current-time read to count upcoming bookings; re-reads each render as intended
@@ -566,7 +591,7 @@ export default function AdminScreen() {
       setCbOk(null);
     }
     if (next === 'prices') { seedPrices(); setPriceErr(null); setPriceOk(null); }
-    if (next === 'rewards') { seedRewards(); setRewardsErr(null); setRewardsOk(null); }
+    if (next === 'rewards') { setPLoyaltyBooking(String(loyaltySettings.pointsPerBooking)); seedPerks(); setRewardsErr(null); setRewardsOk(null); }
     if (next === 'hours') { setHoursDraft(operatingHours); setHoursErr(null); setHoursOk(null); }
     if (next === 'support') { setPSupport(supportPhone); setSupportErr(null); setSupportOk(null); }
     if (next === 'coaches') { resetCoachForm(); setCoachError(null); setCoachOk(null); }
@@ -626,14 +651,14 @@ export default function AdminScreen() {
     setExportErr(null);
     try {
       await shareCsv('rizeon-bookings.csv', bookings.map((b) => ({
-        date: fmtDate(b.startTime),
+        date: venueDateKeyForInstant(b.startTime),
         time: `${fmtTime(b.startTime)} - ${fmtTime(b.endTime)}`,
         type: b.bookingType,
         sport: b.sportType,
         user: nameOf(b.userId),
         status: b.status,
         total_price: b.totalPrice,
-        coach: b.coachId ? coaches.find((c) => c.id === b.coachId)?.name ?? 'Coach' : '',
+        coach: b.coachId ? allCoaches.find((c) => c.id === b.coachId)?.name ?? 'Coach' : '',
         no_show: !!b.noShow,
       })));
     } catch (e: any) {
@@ -685,7 +710,7 @@ export default function AdminScreen() {
     try {
       await shareCsv('rizeon-no-shows.csv', bookings.filter((b) => b.noShow).map((b) => ({
         user: nameOf(b.userId),
-        date: fmtDate(b.startTime),
+        date: venueDateKeyForInstant(b.startTime),
         time: `${fmtTime(b.startTime)} - ${fmtTime(b.endTime)}`,
         type: b.bookingType,
         sport: b.sportType,
@@ -764,46 +789,31 @@ export default function AdminScreen() {
   // Destructive removals: confirm first (single tap used to delete permanently),
   // then surface any failure instead of silently leaving the row on screen.
   const confirmRemoveBlock = (id: string) => {
-    Alert.alert('Remove block', 'Remove this court block? Players will be able to book this slot again.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const res = await removeCourtBlock(id);
-          if (!res.ok) Alert.alert('Could not remove block', res.error ?? 'Please try again.');
-        },
-      },
-    ]);
+    confirmAction('Remove block?', 'Players will be able to book this time again.', 'Remove', async () => {
+      setOkMsg(null);
+      const res = await removeCourtBlock(id);
+      setError(res.ok ? null : res.error ?? 'Could not remove the block. Try again.');
+      if (!res.ok) scrollToForm();
+    });
   };
 
   const confirmRemoveCoach = (id: string) => {
     const coach = coaches.find((c) => c.id === id);
-    Alert.alert('Remove coach', `Remove ${coach?.name ?? 'this coach'}? This can't be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const res = await removeCoach(id);
-          if (!res.ok) Alert.alert('Could not remove coach', res.error ?? 'Please try again.');
-        },
-      },
-    ]);
+    confirmAction(`Remove ${coach?.name ?? 'this coach'}?`, 'Players will no longer see this coach. Past sessions stay in your records.', 'Remove', async () => {
+      setCoachOk(null);
+      const res = await removeCoach(id);
+      setCoachError(res.ok ? null : res.error ?? 'Could not remove the coach. Try again.');
+      if (!res.ok) scrollToForm();
+    });
   };
 
   const confirmRemoveRule = (id: string) => {
-    Alert.alert('Remove rule', 'Remove this rule? This can\'t be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const res = await removeRule(id);
-          if (!res.ok) Alert.alert('Could not remove rule', res.error ?? 'Please try again.');
-        },
-      },
-    ]);
+    confirmAction('Remove this rule?', "This can't be undone.", 'Remove', async () => {
+      setRuleOk(null);
+      const res = await removeRule(id);
+      setRuleErr(res.ok ? null : res.error ?? 'Could not remove the rule. Try again.');
+      if (!res.ok) scrollToForm();
+    });
   };
 
   return (
@@ -818,8 +828,9 @@ export default function AdminScreen() {
       />
       {/* Keyed by view so every page opens at the top. */}
       <ScrollView
+        ref={scroller}
         key={view}
-        contentContainerStyle={{ padding: 20, paddingBottom: contentBottomPadding, gap: 18 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: contentBottomPadding + keyboardInset, gap: 18 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -829,7 +840,7 @@ export default function AdminScreen() {
           <AdminToday
             summary={summarizeToday(bookings, courtBlocks, venueToday())}
             nameOf={nameOf}
-            coachNameOf={(id) => coaches.find((c) => c.id === id)?.name ?? 'Coach'}
+            coachNameOf={(id) => allCoaches.find((c) => c.id === id)?.name ?? 'Coach'}
             onBlockTime={() => open('block')}
             onBookCoach={() => open('coachSession')}
             onOpenBooking={(id) => router.push(`/admin-booking?id=${id}`)}
@@ -859,6 +870,7 @@ export default function AdminScreen() {
           <TextInput
             value={reason}
             onChangeText={setReason}
+            maxLength={500}
             placeholder="e.g. Maintenance, private event"
             placeholderTextColor={COLORS.textFaint}
             style={{
@@ -879,7 +891,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label="Block This Slot"
             icon={<Ban size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onBlock}
             loading={blocking}
           />
@@ -892,7 +904,7 @@ export default function AdminScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 15 }}>{blk.reason}</Text>
                       <Text style={{ color: COLORS.textMuted, fontSize: 13, marginTop: 2 }}>
-                        {fmtDate(blk.startTime)} · {fmtTime(blk.startTime)} – {fmtTime(blk.endTime)}
+                        {fmtDate(blk.startTime)} · {fmtTime(blk.startTime)} – {fmtDate(blk.endTime) === fmtDate(blk.startTime) ? '' : `${fmtDate(blk.endTime)}, `}{fmtTime(blk.endTime)}
                       </Text>
                     </View>
                     <Pressable
@@ -1039,7 +1051,7 @@ export default function AdminScreen() {
             {fmtCalendarDate(bookingsDay)} · {dayBookings.length} booking{dayBookings.length === 1 ? '' : 's'}
           </Text>
           {filteredDayBookings.length === 0 ? (
-            <EmptyState title="No bookings this day" subtitle="Pick another day above." />
+            <EmptyState title={dayBookings.length > 0 ? 'No bookings match' : 'No bookings this day'} subtitle={dayBookings.length > 0 ? 'Clear the search or filters to see them all.' : 'Pick another day above.'} />
           ) : (
             filteredDayBookings.map((b) => (
               <BookingCard
@@ -1177,7 +1189,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label="Save Prices"
             icon={<DollarSign size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onSavePricing}
             loading={savingAction === 'pricing'}
             disabled={savingAction !== null}
@@ -1244,7 +1256,7 @@ export default function AdminScreen() {
             <PrimaryGradientButton
               label="Save Operating Hours"
               icon={<Clock size={18} color="#05060f" />}
-              colors={[ADMIN, '#ffb020']}
+              colors={['#ffce4f', '#ffb020']}
               onPress={onSaveHours}
               loading={savingAction === 'hours'}
               disabled={savingAction !== null}
@@ -1296,7 +1308,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label="Save Rewards"
             icon={<Gift size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onSaveRewards}
             loading={savingAction === 'rewards'}
             disabled={savingAction !== null}
@@ -1323,7 +1335,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label="Save Support Number"
             icon={<Phone size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onSaveSupport}
             loading={savingAction === 'support'}
             disabled={savingAction !== null}
@@ -1348,6 +1360,7 @@ export default function AdminScreen() {
           <TextInput
             value={cName}
             onChangeText={setCName}
+            maxLength={100}
             placeholder="e.g. Coach Sara"
             placeholderTextColor={COLORS.textFaint}
             style={inputStyle}
@@ -1378,6 +1391,7 @@ export default function AdminScreen() {
           <TextInput
             value={cBio}
             onChangeText={setCBio}
+            maxLength={1000}
             placeholder="e.g. Footwork & conditioning specialist"
             placeholderTextColor={COLORS.textFaint}
             style={inputStyle}
@@ -1413,7 +1427,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label={editingId ? 'Save Changes' : 'Add Coach'}
             icon={<UserPlus size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onSaveCoach}
             loading={savingAction === 'coach'}
             disabled={savingAction !== null}
@@ -1450,6 +1464,7 @@ export default function AdminScreen() {
           <TextInput
             value={rTitle}
             onChangeText={setRTitle}
+            maxLength={150}
             placeholder="e.g. Arrive early"
             placeholderTextColor={COLORS.textFaint}
             style={inputStyle}
@@ -1458,6 +1473,7 @@ export default function AdminScreen() {
           <TextInput
             value={rContent}
             onChangeText={setRContent}
+            maxLength={2000}
             placeholder="Describe the rule…"
             placeholderTextColor={COLORS.textFaint}
             multiline
@@ -1470,7 +1486,7 @@ export default function AdminScreen() {
           <PrimaryGradientButton
             label={editingRuleId ? 'Save Changes' : 'Add Rule'}
             icon={<Plus size={18} color="#05060f" />}
-            colors={[ADMIN, '#ffb020']}
+            colors={['#ffce4f', '#ffb020']}
             onPress={onSaveRule}
             loading={savingAction === 'rule'}
             disabled={savingAction !== null}
@@ -1514,16 +1530,16 @@ export default function AdminScreen() {
                     borderTopColor: COLORS.cardBorder,
                   }}
                 >
-                  <RuleIconBtn disabled={i === 0} onPress={() => reorderRule(rule.id, 'up')}>
+                  <RuleIconBtn disabled={i === 0} label="Move up" onPress={() => void onMoveRule(rule.id, 'up')}>
                     <ArrowUp size={16} color={i === 0 ? COLORS.textFaint : COLORS.text} />
                   </RuleIconBtn>
-                  <RuleIconBtn disabled={i === sortedRules.length - 1} onPress={() => reorderRule(rule.id, 'down')}>
+                  <RuleIconBtn disabled={i === sortedRules.length - 1} label="Move down" onPress={() => void onMoveRule(rule.id, 'down')}>
                     <ArrowDown size={16} color={i === sortedRules.length - 1 ? COLORS.textFaint : COLORS.text} />
                   </RuleIconBtn>
-                  <RuleIconBtn onPress={() => startEditRule(rule.id)}>
+                  <RuleIconBtn label="Edit rule" onPress={() => startEditRule(rule.id)}>
                     <Pencil size={15} color={COLORS.neon} />
                   </RuleIconBtn>
-                  <RuleIconBtn danger onPress={() => confirmRemoveRule(rule.id)}>
+                  <RuleIconBtn label="Remove rule" danger onPress={() => confirmRemoveRule(rule.id)}>
                     <Trash2 size={15} color={COLORS.danger} />
                   </RuleIconBtn>
                 </View>
@@ -1595,23 +1611,22 @@ export default function AdminScreen() {
         {view === 'activity' && (
         <View style={{ gap: 12 }}>
           {auditLogs.length === 0 ? (
-            <EmptyState title="No audit entries" subtitle="Admin actions will appear here after the database upgrade is run." />
+            <EmptyState title="Nothing here yet" subtitle="Changes made by admins will show here." />
           ) : (
             auditLogs.map((log) => {
-              const actor = users.find((u) => u.id === log.adminUserId);
+              const actor = log.adminUserId ? users.find((u) => u.id === log.adminUserId)?.name ?? 'Admin' : 'Automatic';
+              const { title, detail } = describeAudit(log);
               return (
                 <GlassCard key={log.id} accent={ADMIN}>
                   <View style={{ gap: 8 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <ShieldCheck size={16} color={ADMIN} />
-                      <Text style={{ color: ADMIN, fontSize: 12, fontWeight: '900', textTransform: 'uppercase', flex: 1 }}>
-                        {log.action.replace(/\./g, ' ')}
-                      </Text>
+                      <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 14, flex: 1 }}>{title}</Text>
                       <Text style={{ color: COLORS.textFaint, fontSize: 11 }}>{fmtTime(log.createdAt)}</Text>
                     </View>
-                    <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 14 }}>{log.summary}</Text>
+                    {detail ? <Text numberOfLines={3} style={{ color: COLORS.text, fontSize: 13 }}>{detail}</Text> : null}
                     <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                      {actor?.name ?? 'Admin'} · {fmtDate(log.createdAt)} · {log.entityType}
+                      {actor} · {fmtDate(log.createdAt)}
                     </Text>
                   </View>
                 </GlassCard>
@@ -1636,7 +1651,6 @@ export default function AdminScreen() {
               <HealthRow label="Operating hours" value={operatingHours.length === 7 ? '7 days loaded' : `${operatingHours.length} days`} good={operatingHours.length === 7} />
               <HealthRow label="Push support" value={pushStatus.token ? 'Token registered' : pushStatus.reason} good={pushStatus.supported && !!pushStatus.token} />
               <HealthRow label="Secure writes" value={secureWritesEnabled ? 'Edge Functions' : 'Compatibility mode'} good={secureWritesEnabled} />
-              <HealthRow label="Two-step sign-in" value="Verified" good={mfaState === 'verified'} />
               <HealthRow label="Security events" value={securityEvents.length ? `${securityEvents.length} recent` : 'None'} good />
               <HealthRow
                 label="SQL migrations"
@@ -1723,7 +1737,7 @@ function RevenueStat({ label, value, color, money = true }: { label: string; val
       }}
     >
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ color, fontWeight: '900', fontSize: 17 }}>
-        {money ? `$${Math.round(value)}` : String(Math.round(value))}
+        {money ? formatMoney(value) : String(Math.round(value))}
       </Text>
       <Text numberOfLines={1} style={{ color: COLORS.textMuted, fontSize: 11, marginTop: 2 }}>{label}</Text>
     </View>
@@ -1944,6 +1958,7 @@ function SelectChip({ label, selected, onPress }: { label: string; selected: boo
 
 /** Small square icon button used for rule reorder / edit / delete actions. */
 function RuleIconBtn({
+  label,
   children,
   onPress,
   disabled,
@@ -1953,15 +1968,18 @@ function RuleIconBtn({
   onPress: () => void;
   disabled?: boolean;
   danger?: boolean;
+  label: string;
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
       style={({ pressed }) => ({
-        width: 38,
-        height: 38,
+        width: 44,
+        height: 44,
         borderRadius: 11,
         alignItems: 'center',
         justifyContent: 'center',

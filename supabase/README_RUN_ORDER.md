@@ -140,7 +140,14 @@ Before risky SQL changes, use `BACKUP_RECOVERY.md` to export and verify a backup
       Uses an hourly `pg_cron` job. Only sessions that end after the first run
       count (`app_config.auto_complete_from`).
 
-28. `access-hardening-2026-12.sql` (run last)
+28. `admin-password-signin.sql`
+    - Lets admins read security events without an authenticator code. Redeploy the
+      three admin Edge Functions with it.
+
+29. `security-cleanup.sql`
+    - Schedules a nightly cleanup of old security logs.
+
+30. `access-hardening-2026-12.sql` (run last)
     - Makes `court_occupancy` read-only, removes the rule that let players read
       every booking, and drops unused API permissions. Re-run it after any file
       that recreates the view or re-applies `policies.sql`.

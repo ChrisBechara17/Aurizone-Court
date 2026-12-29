@@ -59,6 +59,22 @@ export function configureNotifications() {
   }
 }
 
+let lastTapHandled: string | null = null;
+
+/** Call `onTap` when a notification is tapped, including the one that opened the app. */
+export function onNotificationTap(onTap: () => void): () => void {
+  if (!Notifications || Platform.OS === 'web') return () => undefined;
+  const handle = (id: string) => {
+    if (id === lastTapHandled) return;
+    lastTapHandled = id;
+    onTap();
+  };
+  const opened = Notifications.getLastNotificationResponse();
+  if (opened) handle(opened.notification.request.identifier);
+  const sub = Notifications.addNotificationResponseReceivedListener((r) => handle(r.notification.request.identifier));
+  return () => sub.remove();
+}
+
 /** Ask for permission. Returns true if granted. */
 export async function ensurePermissions(): Promise<boolean> {
   if (!Notifications) return false;

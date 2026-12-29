@@ -1,22 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { usePreventRemove, useRouter } from 'expo-router';
-import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react-native';
+import { Eye, EyeOff, Lock } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { GlassCard } from '@/components/GlassCard';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { OtpCodeInput } from '@/components/OtpCodeInput';
 import { COLORS } from '@/constants/colors';
 import { authService } from '@/services/authService';
 import { useAppStore } from '@/store/useAppStore';
 
 /**
  * Final step of the forgot-password flow. The recovery code was already
- * verified on the verify-otp screen, so a recovery session is active here. If
- * that account has MFA enabled, the recovery session must be promoted to AAL2
- * with its verified TOTP factor before Supabase permits a password change.
+ * verified on the verify-otp screen, so a recovery session is active here.
  */
 export default function ResetPassword() {
   const router = useRouter();
@@ -31,56 +28,6 @@ export default function ResetPassword() {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [checkingMfa, setCheckingMfa] = useState(true);
-  const [mfaRequired, setMfaRequired] = useState(false);
-  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
-  const [mfaCode, setMfaCode] = useState('');
-  const [mfaVerifying, setMfaVerifying] = useState(false);
-  const [mfaReady, setMfaReady] = useState(false);
-
-  // Extracted so the error state can offer a Retry: a transient failure here used
-  // to be a dead end (the check ran once on mount, and the Verify button stays
-  // disabled with no factor id), forcing the user to restart the whole flow and
-  // burn another single-use reset code.
-  // State updates all happen inside the promise callbacks (not synchronously in
-  // the effect), so a transient failure no longer dead-ends: retryMfaCheck can
-  // re-run this. Previously the check ran once on mount and left the Verify
-  // button disabled with no factor id, forcing a full restart of the flow.
-  const runMfaCheck = useCallback(() => {
-    authService
-      .getMfaStatus()
-      .then((status) => {
-        setError(null);
-        if (status.currentLevel === 'aal2' || status.nextLevel !== 'aal2') {
-          setMfaRequired(false);
-          setMfaReady(true);
-          return;
-        }
-        setMfaRequired(true);
-        const factor = status.verifiedFactors[0];
-        if (!factor) {
-          setError('Your authenticator could not be loaded. Tap Retry, or return to sign in and request a new reset code.');
-          return;
-        }
-        setMfaFactorId(factor.id);
-      })
-      .catch(() => {
-        setMfaRequired(true);
-        setError('Could not verify your account security. Check your connection and tap Retry.');
-      })
-      .finally(() => setCheckingMfa(false));
-  }, []);
-
-  useEffect(() => {
-    runMfaCheck();
-  }, [runMfaCheck]);
-
-  // Retry is a user action, so it can show the spinner immediately.
-  const retryMfaCheck = useCallback(() => {
-    setCheckingMfa(true);
-    setError(null);
-    runMfaCheck();
-  }, [runMfaCheck]);
 
   // Abandoning the flow must end the recovery session; otherwise it stays live
   // and silently signs the account in on the next cold start (hydrate() finds it),
@@ -119,20 +66,9 @@ export default function ResetPassword() {
     return () => backPress.remove();
   }, []);
 
-  const verifyMfa = async () => {
-    if (!mfaFactorId || mfaCode.length !== 6 || mfaVerifying) return;
-    setError(null);
-    setMfaVerifying(true);
-    const result = await authService.verifyTotp(mfaFactorId, mfaCode).finally(() => setMfaVerifying(false));
-    if (!result.ok) return setError(result.error ?? 'That authenticator code is invalid or expired.');
-    setMfaCode('');
-    setMfaReady(true);
-  };
-
   const onSubmit = async () => {
     setError(null);
-    if (!mfaReady) return setError('Complete account verification before changing your password.');
-    if (pw.length < 6) return setError('Password must be at least 6 characters.');
+    if (pw.length < 8) return setError('Password must be at least 8 characters.');
     if (pw !== confirm) return setError('Passwords do not match.');
 
     setSaving(true);
@@ -189,47 +125,14 @@ export default function ResetPassword() {
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(150).duration(500)}>
-            <GlassCard accent={mfaRequired && !mfaReady ? COLORS.warning : undefined}>
-              {checkingMfa ? (
-                <View style={{ paddingVertical: 12 }}>
-                  <Text style={{ color: COLORS.textMuted, textAlign: 'center' }}>Checking account security...</Text>
-                </View>
-              ) : mfaRequired && !mfaReady ? (
-                <View style={{ gap: 18 }}>
-                  <View style={{ alignItems: 'center', gap: 10 }}>
-                    <ShieldCheck size={34} color={COLORS.warning} />
-                    <Text style={{ color: COLORS.text, fontSize: 18, fontWeight: '900' }}>Confirm your identity</Text>
-                    <Text style={{ color: COLORS.textMuted, fontSize: 13, textAlign: 'center' }}>
-                      Enter the current 6-digit code from your authenticator app before changing your password.
-                    </Text>
-                  </View>
-
-                  {mfaFactorId ? (
-                    <>
-                      <OtpCodeInput value={mfaCode} onChange={setMfaCode} onComplete={() => undefined} />
-                      <ErrorBanner message={error} />
-                      <PrimaryGradientButton
-                        label="Verify Authenticator"
-                        onPress={verifyMfa}
-                        loading={mfaVerifying}
-                        disabled={mfaCode.length !== 6 || !mfaFactorId}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <ErrorBanner message={error} />
-                      <PrimaryGradientButton label="Retry" onPress={retryMfaCheck} loading={checkingMfa} />
-                    </>
-                  )}
-                </View>
-              ) : (
+            <GlassCard>
               <View style={{ gap: 18 }}>
                 <Labeled label="New password">
                   <View style={inputRow}>
                     <TextInput
                       value={pw}
                       onChangeText={setPw}
-                      placeholder="At least 6 characters"
+                      placeholder="At least 8 characters"
                       placeholderTextColor={COLORS.textFaint}
                       secureTextEntry={!visible}
                       autoCapitalize="none"
@@ -259,7 +162,6 @@ export default function ResetPassword() {
 
                 <PrimaryGradientButton label="Update Password" onPress={onSubmit} loading={saving} />
               </View>
-              )}
             </GlassCard>
           </Animated.View>
 

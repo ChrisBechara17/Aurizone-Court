@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -10,7 +10,10 @@ import {
   Eye,
   EyeOff,
   Gift,
+  FileText,
+  LifeBuoy,
   LogOut,
+  Phone,
   Mail,
   Moon,
   ShieldCheck,
@@ -21,12 +24,15 @@ import {
 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
+import { PRIVACY_URL, SUPPORT_URL } from '@/constants/links';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { callNumber, openLink } from '@/utils/openLink';
 import { MenuRow } from '@/components/MenuRow';
 import { GlassCard } from '@/components/GlassCard';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { Toggle } from '@/components/Toggle';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { COLORS } from '@/constants/colors';
+import { COLORS, onAccent } from '@/constants/colors';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
 import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty';
 import { computeStanding } from '@/utils/accountStanding';
@@ -52,6 +58,10 @@ export default function ProfileScreen() {
   const [accountErr, setAccountErr] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const pushStatus = useAppStore((s) => s.pushStatus);
+  const loggingOut = useRef(false);
+  const keyboardInset = useKeyboardInset();
+  const supportPhone = useAppStore((s) => s.supportPhone);
   const [deleteText, setDeleteText] = useState('');
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const bookings = allBookings.filter((b) => b.userId === user?.id);
@@ -69,7 +79,9 @@ export default function ProfileScreen() {
     .toUpperCase();
 
   const onLogout = async () => {
-    await logout();
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    await logout().finally(() => { loggingOut.current = false; });
     router.replace('/auth');
   };
 
@@ -109,7 +121,7 @@ export default function ProfileScreen() {
                   end={{ x: 1, y: 1 }}
                   style={{ width: 64, height: 64, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Text style={{ color: '#fff', fontWeight: '900', fontSize: 24 }}>{initials}</Text>
+                  <Text style={{ color: onAccent(COLORS.neon), fontWeight: '900', fontSize: 24 }}>{initials}</Text>
                 </LinearGradient>
                 <View style={{ flex: 1, gap: 7 }}>
                   <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 20 }}>{user?.name ?? 'Player'}</Text>
@@ -172,12 +184,12 @@ export default function ProfileScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ color: standing.disabled ? COLORS.danger : COLORS.text, fontWeight: '800', fontSize: 15 }}>
-                  {standing.disabled ? 'Account disabled' : standing.strikes === 0 ? 'Good standing' : 'Warnings active'}
+                  {standing.disabled ? 'Account blocked' : standing.strikes === 0 ? 'Good standing' : 'Warnings active'}
                 </Text>
                 <Text style={{ color: COLORS.textMuted, fontSize: 12, marginTop: 2 }}>
                   {standing.disabled
-                    ? 'Reached 3 no-shows. Contact the front desk to restore access.'
-                    : `${standing.strikes} of ${standing.maxStrikes} no-show strikes. 3 disables your account.`}
+                    ? 'Blocked after 3 no-shows. Call the venue to book again.'
+                    : `${standing.strikes} of ${standing.maxStrikes} no-show strikes. 3 block your account.`}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -210,7 +222,7 @@ export default function ProfileScreen() {
 
         {user?.isAdmin ? (
           <Animated.View entering={FadeInDown.delay(110).duration(400)}>
-            <Pressable onPress={() => router.push('/admin-mfa')} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+            <Pressable onPress={() => router.push('/admin')} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.99 : 1 }] })}>
               <View
                 style={{
                   flexDirection: 'row',
@@ -272,6 +284,9 @@ export default function ProfileScreen() {
             label="Court Rules"
             onPress={() => router.push('/rules')}
           />
+          <MenuRow Icon={Phone} color={COLORS.success} label="Call the Venue" sub={supportPhone} onPress={() => callNumber(supportPhone)} />
+          <MenuRow Icon={LifeBuoy} color={COLORS.neon} label="Help & Support" onPress={() => openLink(SUPPORT_URL)} />
+          <MenuRow Icon={FileText} color={COLORS.textMuted} label="Privacy Policy" onPress={() => openLink(PRIVACY_URL)} />
         </View>
 
         {/* Settings */}
@@ -302,6 +317,7 @@ export default function ProfileScreen() {
                   </View>
                 </View>
                 <Toggle
+                  label="Light mode"
                   value={isLight}
                   onValueChange={(v) => void setTheme(v ? 'light' : 'dark')}
                   activeColor={COLORS.warning}
@@ -328,11 +344,14 @@ export default function ProfileScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 15 }}>Booking Reminders</Text>
                     <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>
-                      Notify me {REMINDER_LEAD_MINUTES} min before each session
+                      {remindersEnabled && pushStatus.supported && !pushStatus.token && /permission|denied/i.test(pushStatus.reason)
+                        ? 'Turn on notifications for RizeON in your phone settings'
+                        : `Notify me ${REMINDER_LEAD_MINUTES} min before each session`}
                     </Text>
                   </View>
                 </View>
                 <Toggle
+                  label="Booking reminders"
                   value={remindersEnabled}
                   onValueChange={(v) => void setRemindersEnabled(v)}
                   activeColor={COLORS.neon}
@@ -398,7 +417,7 @@ export default function ProfileScreen() {
       </ScrollView>
 
       <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => setDeleteOpen(false)}>
-        <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: 'rgba(0,0,0,0.78)' }}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: 22, paddingBottom: 22 + keyboardInset, backgroundColor: 'rgba(0,0,0,0.78)' }}>
           <View
             style={{
               borderRadius: 20,
@@ -416,7 +435,7 @@ export default function ProfileScreen() {
           >
             <Text style={{ color: COLORS.text, fontSize: 20, fontWeight: '900' }}>Delete account?</Text>
             <Text style={{ color: COLORS.textMuted, fontSize: 13, lineHeight: 19 }}>
-              This permanently deletes your account, profile, and booking history. Type DELETE to confirm.
+              This permanently deletes your account, bookings, points and free sessions. Type DELETE to confirm.
             </Text>
             <TextInput
               value={deleteText}

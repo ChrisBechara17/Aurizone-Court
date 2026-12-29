@@ -327,8 +327,9 @@ begin
       values(v_booking.user_id,'Booking cancelled','Your booking was cancelled: '||v_reason,'booking_cancelled','booking',v_booking.id)
       returning id into v_notification_id;
   elsif p_action = 'complete' then
-    if v_booking.status <> 'confirmed' or v_booking.start_time > now() then
-      raise exception 'INVALID_STATE: Only a started confirmed booking can be completed.' using errcode = 'check_violation';
+    -- Completing early would free the rest of the slot while people are playing.
+    if v_booking.status <> 'confirmed' or v_booking.end_time > now() then
+      raise exception 'INVALID_STATE: Only a finished confirmed booking can be completed.' using errcode = 'check_violation';
     end if;
     if v_booking.no_show then
       select coalesce(sum(points),0)::integer into v_adjustment from public.loyalty_transactions where booking_id=v_booking.id and type='no_show_adjustment';
@@ -342,7 +343,7 @@ begin
     insert into public.loyalty_transactions(user_id,booking_id,type,points,description,created_by_admin_id)
       values(v_booking.user_id,v_booking.id,'completion_bonus',public.app_setting_number('loyalty_completion_bonus',5),'Completed booking bonus',p_actor_user_id) on conflict do nothing;
     insert into public.user_notifications(user_id,title,message,type,related_entity_type,related_entity_id)
-      values(v_booking.user_id,'Booking completed','Your booking was marked completed.','booking_completed','booking',v_booking.id)
+      values(v_booking.user_id,'Booking completed','Your session is complete. Your points were added.','booking_completed','booking',v_booking.id)
       returning id into v_notification_id;
   elsif p_action = 'no_show' then
     v_reason := btrim(p_payload ->> 'reason');
@@ -357,13 +358,13 @@ begin
       update public.bookings set status='confirmed',completed_at=null where id=v_booking.id;
     end if;
     select coalesce(sum(points),0)::integer into v_total from public.loyalty_transactions where booking_id=v_booking.id;
-    update public.bookings set no_show=true,no_show_reason=v_reason where id=v_booking.id returning * into v_booking;
+    update public.bookings set no_show=true,no_show_reason=v_reason,strike_cleared_at=null where id=v_booking.id returning * into v_booking;
     if v_total <> 0 then insert into public.loyalty_transactions(user_id,booking_id,type,points,description,created_by_admin_id)
       values(v_booking.user_id,v_booking.id,'no_show_adjustment',-v_total,'Booking no-show adjustment',p_actor_user_id) on conflict do nothing; end if;
     insert into public.loyalty_transactions(user_id,booking_id,type,points,description,created_by_admin_id)
       values(v_booking.user_id,v_booking.id,'no_show_penalty',-public.app_setting_number('loyalty_no_show_penalty',20),'No-show penalty',p_actor_user_id) on conflict do nothing;
     insert into public.user_notifications(user_id,title,message,type,related_entity_type,related_entity_id)
-      values(v_booking.user_id,'No-show recorded','A no-show was recorded: '||v_reason,'booking_no_show','booking',v_booking.id)
+      values(v_booking.user_id,'No-show recorded','A no-show was recorded: '||v_reason||'. 3 no-shows block your account from booking.','booking_no_show','booking',v_booking.id)
       returning id into v_notification_id;
   elsif p_action = 'undo_no_show' then
     if v_booking.status <> 'confirmed' or not v_booking.no_show then
@@ -378,7 +379,7 @@ begin
       values(v_booking.user_id,'No-show removed','A no-show was removed from your account and your points were returned.','booking_no_show_undone','booking',v_booking.id)
       returning id into v_notification_id;
   elsif p_action = 'reschedule' then
-    if v_booking.status <> 'confirmed' then raise exception 'INVALID_STATE: Only confirmed bookings can be rescheduled.' using errcode = 'check_violation'; end if;
+    if v_booking.status <> 'confirmed' or v_booking.no_show then raise exception 'INVALID_STATE: Only confirmed bookings can be rescheduled.' using errcode = 'check_violation'; end if;
     if jsonb_typeof(p_payload) <> 'object'
        or not (p_payload ? 'start_time' and p_payload ? 'end_time' and p_payload ? 'duration_minutes')
        or jsonb_typeof(p_payload -> 'start_time') <> 'string'
@@ -428,7 +429,7 @@ begin
         v_booking.user_id,
         'Booking rescheduled',
         'Your booking was moved to ' ||
-          to_char(v_booking.start_time at time zone 'Asia/Beirut', 'DD Mon YYYY "at" HH24:MI'),
+          to_char(v_booking.start_time at time zone 'Asia/Beirut', 'FMDy, FMMon FMDD "at" FMHH12:MI AM'),
         'booking_rescheduled',
         'booking',
         v_booking.id
@@ -472,6 +473,8 @@ begin
       raise exception 'INVALID_PAYLOAD: Block fields are missing or malformed.' using errcode='22023';
     end;
     perform public.assert_court_block_contract(v_start,v_end);
+    -- Same lock as reject_booking_on_block, so a block and a booking can't cross.
+    perform pg_advisory_xact_lock(hashtextextended('court:'||v_main_court_id::text,0));
     if exists(
       select 1 from public.bookings b
       where b.court_id=v_main_court_id
@@ -558,7 +561,7 @@ begin
   elsif p_action='coach_update' then
     v_id:=(p_payload->>'id')::uuid; update public.coaches set name=p_payload->>'name',supported_sports=array(select value::public.sport_type from jsonb_array_elements_text(p_payload->'supported_sports') value),bio=p_payload->>'bio',price_per_hour=(p_payload->>'price_per_hour')::numeric,phone=p_payload->>'phone' where id=v_id;
     if not found then raise exception 'NOT_FOUND: Coach not found.' using errcode='no_data_found'; end if;
-  elsif p_action='coach_remove' then v_id:=(p_payload->>'id')::uuid; delete from public.coaches where id=v_id; if not found then raise exception 'NOT_FOUND: Coach not found.' using errcode='no_data_found'; end if;
+  elsif p_action='coach_remove' then v_id:=(p_payload->>'id')::uuid; update public.coaches set is_active=false where id=v_id; if not found then raise exception 'NOT_FOUND: Coach not found.' using errcode='no_data_found'; end if;
   elsif p_action='support_phone' then insert into public.app_config(key,value) values('support_phone',p_payload->>'value') on conflict(key) do update set value=excluded.value;
   elsif p_action='rule_create' then insert into public.court_rules(title,content,sort_order) values(p_payload->>'title',p_payload->>'content',(p_payload->>'sort_order')::integer) returning id into v_id;
   elsif p_action='rule_update' then v_id:=(p_payload->>'id')::uuid; update public.court_rules set title=coalesce(p_payload->>'title',title),content=coalesce(p_payload->>'content',content),sort_order=coalesce((p_payload->>'sort_order')::integer,sort_order) where id=v_id; if not found then raise exception 'NOT_FOUND: Court rule not found.' using errcode='no_data_found'; end if;

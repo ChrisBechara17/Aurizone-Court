@@ -132,7 +132,7 @@ export function UserRosterList({ search = '' }: { search?: string }) {
                 </View>
 
                 {standing.disabled ? (
-                  <Text style={{ color: COLORS.danger, fontSize: 12, fontWeight: '700' }}>⚠ Disabled — 3 no-shows</Text>
+                  <Text style={{ color: COLORS.danger, fontSize: 12, fontWeight: '700' }}>⚠ Blocked: 3 no-shows</Text>
                 ) : null}
               </View>
             </Pressable>

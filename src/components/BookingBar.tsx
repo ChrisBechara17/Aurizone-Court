@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 import { CalendarCheck } from 'lucide-react-native';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { PrimaryGradientButton } from '@/components/PrimaryGradientButton';
-import { COLORS } from '@/constants/colors';
+import { COLORS, onAccent } from '@/constants/colors';
 
 interface Props {
   /** Distance from the screen bottom, i.e. the tab bar height. */
@@ -39,15 +39,15 @@ export function BookingBar({ bottom, title, detail, total, accent, error, loadin
       <ErrorBanner message={error} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ color: COLORS.text, fontSize: 15, fontWeight: '800' }}>{title}</Text>
-          <Text numberOfLines={1} style={{ color: COLORS.textMuted, fontSize: 13 }}>
+          <Text numberOfLines={2} style={{ color: COLORS.text, fontSize: 15, fontWeight: '800' }}>{title}</Text>
+          <Text numberOfLines={2} style={{ color: COLORS.textMuted, fontSize: 13 }}>
             {detail}
             {total ? <Text style={{ color: COLORS.text, fontWeight: '800' }}> · {total}</Text> : null}
           </Text>
         </View>
         <PrimaryGradientButton
           label="Confirm"
-          icon={<CalendarCheck size={18} color="#05060f" />}
+          icon={<CalendarCheck size={18} color={onAccent(accent)} />}
           colors={[accent, accent]}
           onPress={onConfirm}
           loading={loading}

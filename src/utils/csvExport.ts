@@ -23,7 +23,8 @@ export function toCsv(rows: CsvRow[]): string {
 }
 
 export async function shareCsv(filename: string, rows: CsvRow[]): Promise<void> {
-  const csv = toCsv(rows);
+  // The byte-order mark makes Excel read names in Arabic or with accents correctly.
+  const csv = `\uFEFF${toCsv(rows)}`;
   const safeName = filename.replace(/[^\w.-]+/g, '_');
   const uri = `${FileSystem.cacheDirectory}${safeName.endsWith('.csv') ? safeName : `${safeName}.csv`}`;
   await FileSystem.writeAsStringAsync(uri, csv, { encoding: FileSystem.EncodingType.UTF8 });

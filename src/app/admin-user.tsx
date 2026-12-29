@@ -13,10 +13,9 @@ import { COLORS } from '@/constants/colors';
 import { useAppStore } from '@/store/useAppStore';
 import { computeLoyalty, computeLoyaltyFromTransactions } from '@/utils/loyalty';
 import { computeStanding } from '@/utils/accountStanding';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { confirmAction } from '@/utils/confirmAction';
 import { bookingsFor } from '@/utils/adminUsers';
-import { useRequireAdminMfa } from '@/hooks/useRequireAdminMfa';
-import { AdminMfaGateLoading } from '@/components/admin/AdminMfaGateLoading';
 import { parseISO } from 'date-fns';
 
 export default function AdminUserScreen() {
@@ -29,6 +28,7 @@ export default function AdminUserScreen() {
   const loyaltySettings = useAppStore((s) => s.loyaltySettings);
   const loyaltyTransactions = useAppStore((s) => s.loyaltyTransactions);
   const adminSendNotification = useAppStore((s) => s.adminSendNotification);
+  const keyboardInset = useKeyboardInset();
   const restoreAccount = useAppStore((s) => s.restoreAccount);
   const [restoring, setRestoring] = useState(false);
   const [restoreErr, setRestoreErr] = useState<string | null>(null);
@@ -37,7 +37,6 @@ export default function AdminUserScreen() {
   const [noteErr, setNoteErr] = useState<string | null>(null);
   const [sendingNotification, setSendingNotification] = useState(false);
   const [noteOk, setNoteOk] = useState<string | null>(null);
-  const mfaState = useRequireAdminMfa();
 
   const target = users.find((u) => u.id === id);
 
@@ -52,7 +51,6 @@ export default function AdminUserScreen() {
   );
 
   if (!user?.isAdmin) return <Redirect href="/(tabs)/profile" />;
-  if (mfaState !== 'verified') return <AdminMfaGateLoading />;
   if (!target) return <Redirect href="/admin-users" />;
 
   const userTransactions = loyaltyTransactions.filter((tx) => tx.userId === target.id);
@@ -97,9 +95,9 @@ export default function AdminUserScreen() {
 
   return (
     <ScreenContainer>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 50, gap: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 50 + keyboardInset, gap: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin-users'))} hitSlop={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin-users'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <View
               style={{
                 width: 42,
@@ -115,7 +113,7 @@ export default function AdminUserScreen() {
               <ArrowLeft size={20} color={COLORS.text} />
             </View>
           </Pressable>
-          <Text style={{ color: COLORS.text, fontSize: 22, fontWeight: '900' }}>User Profile</Text>
+          <Text style={{ color: COLORS.text, fontSize: 22, fontWeight: '900' }}>Player</Text>
         </View>
 
         {/* Identity */}
@@ -152,7 +150,7 @@ export default function AdminUserScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ color: standing.disabled ? COLORS.danger : COLORS.text, fontWeight: '800', fontSize: 15 }}>
-                  {standing.disabled ? 'Disabled' : standing.strikes === 0 ? 'Good standing' : 'Warnings active'}
+                  {standing.disabled ? 'Blocked' : standing.strikes === 0 ? 'Good standing' : 'Warnings active'}
                 </Text>
                 <Text style={{ color: COLORS.textMuted, fontSize: 12, marginTop: 2 }}>
                   {target.isAdmin
@@ -226,6 +224,7 @@ export default function AdminUserScreen() {
               <TextInput
                 value={noteTitle}
                 onChangeText={setNoteTitle}
+                maxLength={120}
                 placeholder="Title"
                 placeholderTextColor={COLORS.textFaint}
                 style={inputStyle()}
@@ -233,6 +232,7 @@ export default function AdminUserScreen() {
               <TextInput
                 value={noteMessage}
                 onChangeText={setNoteMessage}
+                maxLength={1000}
                 placeholder="Message"
                 placeholderTextColor={COLORS.textFaint}
                 multiline

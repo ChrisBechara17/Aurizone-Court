@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS } from '@/constants/colors';
+import { COLORS, onAccent } from '@/constants/colors';
 
 interface Props {
   label: string;
@@ -18,8 +18,9 @@ export function PrimaryGradientButton({
   disabled,
   loading,
   icon,
-  colors = [COLORS.neon, '#4f7bff'],
+  colors = [COLORS.neon, COLORS.statusBar === 'dark' ? '#3f5fd6' : '#4f7bff'],
 }: Props) {
+  const ink = onAccent(colors[0]);
   return (
     <Pressable
       onPress={onPress}
@@ -45,11 +46,11 @@ export function PrimaryGradientButton({
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
           {loading ? (
-            <ActivityIndicator color="#05060f" />
+            <ActivityIndicator color={ink} />
           ) : (
             <>
               {icon}
-              <Text style={{ color: '#05060f', fontWeight: '800', fontSize: 16, letterSpacing: 0.3 }}>
+              <Text style={{ color: ink, fontWeight: '800', fontSize: 16, letterSpacing: 0.3 }}>
                 {label}
               </Text>
             </>

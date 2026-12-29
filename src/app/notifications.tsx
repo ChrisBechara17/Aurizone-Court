@@ -20,7 +20,7 @@ export default function NotificationsScreen() {
     <ScreenContainer>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 50, gap: 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))} hitSlop={12}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <View
               style={{
                 width: 42,
@@ -41,7 +41,7 @@ export default function NotificationsScreen() {
             <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>{unread} unread</Text>
           </View>
           {unread > 0 ? (
-            <Pressable onPress={() => void markAllRead()} hitSlop={8}>
+            <Pressable onPress={() => void markAllRead()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Mark all as read">
               <CheckCheck size={22} color={COLORS.neon} />
             </Pressable>
           ) : null}

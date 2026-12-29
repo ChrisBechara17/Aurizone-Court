@@ -83,9 +83,11 @@ $$;
 create or replace function public.reject_booking_on_block()
 returns trigger
 language plpgsql
+set search_path = pg_catalog, public
 as $$
 begin
   if new.uses_main_court and new.status = 'confirmed' then
+    perform pg_advisory_xact_lock(hashtextextended('court:'||new.court_id::text,0));
     if exists (
       select 1
       from public.court_blocks cb

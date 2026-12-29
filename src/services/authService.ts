@@ -1,7 +1,18 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from './supabaseClient';
 import { User } from '@/models';
+import { friendlyAuthError } from '@/utils/friendlyError';
 
 type Result = { ok: boolean; error?: string };
+/** 'unreachable' means the device may well be signed in, but the server could not
+ *  be asked. It must never be treated as signed out. */
+export type SessionState =
+  | { status: 'signedIn'; user: User }
+  | { status: 'signedOut' }
+  | { status: 'unreachable'; fallbackUser: User | null };
+
+const PROFILE_TIMEOUT_MS = 20_000;
+
 type SignUpResult = Result & { needsVerification?: boolean };
 
 function mapProfile(row: {
@@ -19,47 +30,6 @@ function mapProfile(row: {
 }
 
 export const authService = {
-  async getMfaStatus() {
-    const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] = await Promise.all([
-      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-      supabase.auth.mfa.listFactors(),
-    ]);
-    if (assuranceError) throw assuranceError;
-    if (factorsError) throw factorsError;
-    return {
-      currentLevel: assurance.currentLevel,
-      nextLevel: assurance.nextLevel,
-      verifiedFactors: factors.totp.filter((factor) => factor.status === 'verified'),
-      // The SDK's `totp` list is verified-only; unverified factors are in `all`.
-      unverifiedFactors: (factors.all ?? []).filter((factor) => factor.factor_type === 'totp' && factor.status === 'unverified'),
-    };
-  },
-
-  async enrollAdminTotp() {
-    // Clear any half-finished (unverified) TOTP factor before enrolling. Supabase
-    // rejects a second factor sharing the friendly name 'RizeON Admin', so an
-    // admin who backgrounds the app mid-setup (e.g. to open their authenticator)
-    // would otherwise be permanently unable to re-enroll — and, since /admin
-    // hard-redirects here, permanently locked out of the console.
-    const { data: existing, error: listError } = await supabase.auth.mfa.listFactors();
-    if (listError) throw listError;
-    // Unverified factors live in `all` (the `totp` list is verified-only).
-    for (const factor of (existing?.all ?? []).filter((f) => f.factor_type === 'totp' && f.status === 'unverified')) {
-      const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
-      if (unenrollError) throw unenrollError;
-    }
-    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'RizeON Admin' });
-    if (error) throw error;
-    return data;
-  },
-
-  async verifyTotp(factorId: string, code: string): Promise<Result> {
-    const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId });
-    if (challengeError) return { ok: false, error: challengeError.message };
-    const { error } = await supabase.auth.mfa.verify({ factorId, challengeId: challenge.id, code: code.trim() });
-    return error ? { ok: false, error: error.message } : { ok: true };
-  },
-
   /**
    * Create an auth account. When Supabase "Confirm email" is ON, no session is
    * returned yet — we return { needsVerification: true } and DEFER creating the
@@ -73,7 +43,7 @@ export const authService = {
       email: email.trim(),
       password,
     });
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: friendlyAuthError(error.message) };
     if (!data.user) return { ok: false, error: 'Sign up failed — please try again.' };
 
     // A2: Supabase's anti-enumeration behavior returns a "fake" user with an
@@ -115,7 +85,7 @@ export const authService = {
       // editor). Never trust a client-supplied admin flag.
     });
     if (error && !/duplicate|already exists/i.test(error.message)) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: friendlyAuthError(error.message) };
     }
     return { ok: true };
   },
@@ -127,13 +97,13 @@ export const authService = {
       token: token.trim(),
       type: 'signup',
     });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   /** Re-send the signup confirmation code to the same email. */
   async resendSignupCode(email: string): Promise<Result> {
     const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   async signIn(email: string, password: string): Promise<Result> {
@@ -141,24 +111,34 @@ export const authService = {
       email: email.trim(),
       password,
     });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   async signOut(): Promise<void> {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    // Offline, the SDK keeps the saved session. Logging out must always clear it.
+    if (error) await supabase.auth.signOut({ scope: 'local' });
+  },
+
+  /** Run `onSignedOut` when the session ends for any reason, e.g. it was revoked. */
+  watchSignOut(onSignedOut: () => void): () => void {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') onSignedOut();
+    });
+    return () => data.subscription.unsubscribe();
   },
 
   async deleteAccount(): Promise<Result> {
     const { error } = await supabase.rpc('delete_own_account');
-    if (error) return { ok: false, error: error.message };
-    await supabase.auth.signOut();
+    if (error) return { ok: false, error: friendlyAuthError(error.message) };
+    await authService.signOut();
     return { ok: true };
   },
 
   /** Send a password-reset email with a 6-digit code (needs SMTP configured). */
   async resetPassword(email: string): Promise<Result> {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   /** Verify the emailed recovery code, establishing a session to set a new password. */
@@ -168,40 +148,62 @@ export const authService = {
       token: token.trim(),
       type: 'recovery',
     });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   /** Update the signed-in user's password (after recovery verification). */
   async updatePassword(password: string): Promise<Result> {
     const { error } = await supabase.auth.updateUser({ password });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    return error ? { ok: false, error: friendlyAuthError(error.message) } : { ok: true };
   },
 
   /** Current signed-in user's profile, or null if not logged in. */
   async getCurrentUser(): Promise<User | null> {
+    const state = await authService.loadSession();
+    if (state.status === 'signedIn') return state.user;
+    return state.status === 'unreachable' ? state.fallbackUser : null;
+  },
+
+  /** Who is signed in on this device, telling "signed out" apart from "no connection". */
+  async loadSession(): Promise<SessionState> {
     const {
       data: { session },
+      error: sessionError,
     } = await supabase.auth.getSession();
-    if (!session) return null;
+    if (!session) {
+      // An expired sign-in that could not be renewed for lack of a connection is
+      // still stored. Only a real rejection from the server signs the user out.
+      return isAuthRetryableFetchError(sessionError)
+        ? { status: 'unreachable', fallbackUser: null }
+        : { status: 'signedOut' };
+    }
 
     const uid = session.user.id;
     const email = session.user.email ?? '';
     const fallbackName = email.split('@')[0] || 'Player';
 
-    const { data, error } = await supabase
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PROFILE_TIMEOUT_MS);
+    const { data, error, status } = await supabase
       .from('users')
       .select('id, name, phone_or_email, is_admin')
       .eq('id', uid)
+      .abortSignal(controller.signal)
       .maybeSingle();
+    clearTimeout(timer);
 
-    if (data) return mapProfile(data);
+    if (data) return { status: 'signedIn', user: mapProfile(data) };
 
     // A4: distinguish a real query failure (offline / RLS) from a genuinely
     // missing row. On error we must NOT fabricate a profile whose admin flag is
     // guessed from the email — that can wrongly show/hide admin UI. Return a
     // safe, non-admin fallback so the session survives without elevating access.
     if (error) {
-      return { id: uid, name: fallbackName, phoneOrEmail: email, isAdmin: false };
+      const fallbackUser = { id: uid, name: fallbackName, phoneOrEmail: email, isAdmin: false };
+      // Status 0 is a request that never got an answer.
+      return !status || status >= 500
+        ? { status: 'unreachable', fallbackUser }
+        : { status: 'signedIn', user: fallbackUser };
     }
 
     // A1: session is valid but the profile row is missing — typically the
@@ -215,7 +217,7 @@ export const authService = {
         .select('id, name, phone_or_email, is_admin')
         .eq('id', uid)
         .maybeSingle();
-      if (created) return mapProfile(created);
+      if (created) return { status: 'signedIn', user: mapProfile(created) };
     }
 
     // Couldn't create the row (e.g. transient failure) — minimal fallback so the
@@ -223,6 +225,6 @@ export const authService = {
     // Never infer admin from a client-side string. Admin is a server grant only
     // (public.users.is_admin, re-checked by is_admin() in RLS); default to false
     // on this heal-failure path so we can't render admin UI we can't back up.
-    return { id: uid, name: fallbackName, phoneOrEmail: email, isAdmin: false };
+    return { status: 'signedIn', user: { id: uid, name: fallbackName, phoneOrEmail: email, isAdmin: false } };
   },
 };

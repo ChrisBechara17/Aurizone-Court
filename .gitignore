@@ -55,3 +55,9 @@ supabase/.temp/
 
 # Local debugging captures
 phone-screen.png
+
+# Private notes and local agent worktrees
+HANDOFF.md
+QA_REPORT.md
+expo-go-qr.png
+.claude/worktrees/

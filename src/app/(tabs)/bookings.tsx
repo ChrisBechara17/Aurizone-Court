@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { BookingCard } from '@/components/BookingCard';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { EmptyState } from '@/components/EmptyState';
 import { COLORS } from '@/constants/colors';
 import { useAppStore, useThemeName } from '@/store/useAppStore';
@@ -78,10 +79,11 @@ export default function BookingsScreen() {
             {FILTERS.map((f) => {
               const active = filter === f.key;
               return (
-                <Pressable key={f.key} onPress={() => setFilter(f.key)} style={{ flex: 1 }}>
+                <Pressable key={f.key} onPress={() => setFilter(f.key)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={{ flex: 1 }}>
                   <View
                     style={{
-                      paddingVertical: 10,
+                      minHeight: 44,
+                      justifyContent: 'center',
                       borderRadius: 14,
                       alignItems: 'center',
                       backgroundColor: active ? `${COLORS.neon}22` : 'transparent',
@@ -106,13 +108,14 @@ export default function BookingsScreen() {
         </View>
 
         <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: contentBottomPadding, gap: 14 }} showsVerticalScrollIndicator={false}>
+          <RefreshNotice />
           {list.length === 0 ? (
             <EmptyState
               icon={<CalendarX2 size={28} color={COLORS.neon} />}
               title={`No ${filter} bookings`}
               subtitle={
                 filter === 'upcoming'
-                  ? 'Book the Main Court or a coach to get started.'
+                  ? 'Book the court to get started.'
                   : 'Your history will appear here.'
               }
             />
